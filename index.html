@@ -421,11 +421,10 @@ function beatRate() {
   return y > 2 ? 1.35 : y < 1 ? .75 : 1;
 }
 
-// ---------- Music: dark industrial techno, slow dissonant pads over a driven bassline, rumbling kick, metal hits.
+// ---------- Music: industrial techno on a single note: a cold drone over a driven bassline, rumbling kick, metal hits.
 // Closing the eyes drowns it; only the beat stays clear, played from the target ----------
 const hz = m => 440 * 2 ** ((m - 69) / 12);
-// Phrygian, four bars each: Am, Bb over A, Am with a minor sixth, Gm over A. The A pedal and the half steps keep it bleak.
-const CHORDS = [[57, 60, 64, 69], [58, 62, 65, 69], [57, 60, 64, 65], [55, 58, 62, 67]], ROOTS = [33, 34, 33, 31];
+const ROOT = 33;
 // Sixteenth step -> [semitones above the root, length in sixteenths]. Mechanical: off the kick, one octave jump, one half step.
 const BASS = { 2: [0, 2], 3: [0, 1], 6: [0, 2], 7: [12, 1], 10: [0, 2], 11: [0, 1], 14: [1, 2] };
 const METAL = [7, 13];
@@ -435,15 +434,16 @@ function initMusic() {
   const lowpass = new BiquadFilterNode(ac, { frequency: 16000, Q: 1.5 }), gain = new GainNode(ac, { gain: 0 }), kick = new GainNode(ac, { gain: 0 });
   lowpass.connect(gain); out(gain, .3); kick.connect(master);
   const pump = new GainNode(ac); pump.connect(lowpass);
-  // Strings: each chord swells in over a couple of seconds under a slowly breathing filter.
-  const padFilter = new BiquadFilterNode(ac, { frequency: 480, Q: .4 }), padGain = new GainNode(ac, { gain: .05 }), padSwell = new GainNode(ac, { gain: 0 });
-  padFilter.connect(padSwell); padSwell.connect(padGain); padGain.connect(pump);
-  const sweep = new OscillatorNode(ac, { frequency: .02 }), depth = new GainNode(ac, { gain: 350 });
+  // Drone: the root in octaves under a resonant filter that drifts very slowly, with a ring-modulated top for a machine sheen.
+  const padFilter = new BiquadFilterNode(ac, { frequency: 420, Q: 5 }), padGain = new GainNode(ac, { gain: .05 });
+  padFilter.connect(padGain); padGain.connect(pump);
+  const sweep = new OscillatorNode(ac, { frequency: .013 }), depth = new GainNode(ac, { gain: 300 });
   sweep.connect(depth); depth.connect(padFilter.frequency); sweep.start();
   const oscillators = (type, notes, dest, detunes) => notes.flatMap(m => detunes.map(detune => {
     const o = new OscillatorNode(ac, { type, frequency: hz(m), detune });
     o.connect(detunes.length > 1 ? pan(ac, dest, Math.sign(detune) * .6) : dest); o.start(); return o;
   }));
+  oscillators('sawtooth', [ROOT + 12, ROOT + 24], padFilter, [-9, 9]); oscillators('sawtooth', [ROOT + 36], ringMod(ac, padFilter, 293), [-5, 5]);
   // Bass: a sine sub under a driven saw whose resonant filter opens on each note.
   const bassEnv = new GainNode(ac, { gain: 0 }), bassFilter = new BiquadFilterNode(ac, { frequency: 180, Q: 6 }), bassSaw = new GainNode(ac, { gain: .5 });
   bassEnv.connect(pump); bassFilter.connect(bassEnv); bassSaw.connect(shaper(ac, bassFilter, 4));
@@ -454,9 +454,8 @@ function initMusic() {
   const hats = new GainNode(ac, { gain: .09 }); hats.connect(pan(ac, lowpass, -.25));
   const ride = new GainNode(ac, { gain: .07 }); ride.connect(pan(ac, lowpass, .3));
   return {
-    lowpass, gain, kick, pump, hats, ride, padSwell, bassEnv, bassFilter, rumble, metal,
-    pad: oscillators('sawtooth', CHORDS[0], padFilter, [-12, -4, 5, 13]),
-    bass: [...oscillators('sawtooth', [ROOTS[0] + 12], bassSaw, [0]), ...oscillators('sine', [ROOTS[0]], bassEnv, [0])],
+    lowpass, gain, kick, pump, hats, ride, bassEnv, bassFilter, rumble, metal,
+    bass: [...oscillators('sawtooth', [ROOT + 12], bassSaw, [0]), ...oscillators('sine', [ROOT], bassEnv, [0])],
   };
 }
 
@@ -480,17 +479,13 @@ function schedule() {
 }
 
 function playStep(i, t, sixteenth) {
-  const chord = Math.floor(i / 64) % 4, bar = i % 16, beat = i % 4;
-  if (i % 64 === 0) {
-    music.pad.forEach((o, k) => o.frequency.setTargetAtTime(hz(CHORDS[chord][k >> 2]), t, .6));
-    music.padSwell.gain.setTargetAtTime(.25, t, .15); music.padSwell.gain.setTargetAtTime(1, t + .4, 1.6);
-  }
+  const bar = i % 16, beat = i % 4;
   if (beat === 0) {
     trigger(bank.kick, music.kick, t); trigger(bank.kick, music.rumble, t);
     music.pump.gain.setValueAtTime(.4, t); music.pump.gain.linearRampToValueAtTime(1, t + sixteenth * 3);
     if (!finished) trigger(bank.kick, sources.target, t, .8, beatRate());
   }
-  if (bar in BASS) bassNote(hz(ROOTS[chord] + BASS[bar][0]), t, BASS[bar][1] * sixteenth);
+  if (bar in BASS) bassNote(hz(ROOT + BASS[bar][0]), t, BASS[bar][1] * sixteenth);
   if (beat === 2) {
     trigger(bank.ride, music.ride, t);
     if (!finished && LEVELS[level].decoy) trigger(bank.ride, sources.decoy, t, .8);
