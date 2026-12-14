@@ -513,33 +513,34 @@ function beatRate() {
 const hz = m => 440 * 2 ** ((m - 69) / 12);
 // Buffers are rendered on A and transposed to each track's key.
 const ROOT = 33;
-const FOUR = [0, 4, 8, 12], STRAIGHT_HATS = [0, .28, .6, .28, 0, .28, .6, .28, 0, .28, .6, .28, 0, .28, .6, .4];
+// House rhythm everywhere: four on the floor, closed hats on the sixteenths around an open hat on every off-beat.
+const FOUR = [0, 4, 8, 12], HOUSE_HATS = [.15, .3, 0, .35, .15, .3, 0, .35, .15, .3, 0, .35, .15, .3, 0, .45];
 // root: MIDI bass note. kick/hat/stab: bank buffers; kicks: kick steps in the bar (the target plays them too).
 // seq: mono-synth cell (null rests, octave notes accented), one note every `pulse` sixteenths unless the track sets it.
 // voice: mono-synth waveform, env: filter envelope depth (cents), q: resonance scale, drive. ring/air: drone colour (Hz).
 // stabSteps/stabEvery: stab rhythm. mix: per-part level scale (1 when absent). stabFloor keeps the stab in sparse sections.
 // padLine: the choir's note per four-bar phrase (semitones, dark intervals only); padVoicing: its upper voice's interval per phrase.
 const TRACKS = [
-  { name: 'Detroit', padLine: [0, 0, -2, -4, 0, 1, -2, 0], padVoicing: [0, 5, 0, 7], bpm: 118, swing: .08, root: 33, kick: 'kick', hat: 'hat', kicks: FOUR, hats: STRAIGHT_HATS,
+  { name: 'Detroit', padLine: [0, 0, -2, -4, 0, 1, -2, 0], padVoicing: [0, 5, 0, 7], bpm: 118, swing: .16, root: 33, kick: 'kick', hat: 'hat', kicks: FOUR, hats: HOUSE_HATS,
     seq: [0, 0, 12, 0, 1], voice: 'square', env: 1400, q: .6, drive: 1.5, ring: 293, air: 1318, stab: 'stab', stabSteps: [3], stabEvery: 2 },
-  { name: 'Dub', padLine: [0, -2, 0, -5, 0, -2, 1, 0], padVoicing: [7, 7, 5, 10], bpm: 119, swing: .12, root: 31, kick: 'dubKick', hat: 'shaker', kicks: FOUR,
-    hats: [0, .15, .5, .2, 0, .15, .5, .2, 0, .15, .5, .2, 0, .15, .5, .3],
+  { name: 'Dub', padLine: [0, -2, 0, -5, 0, -2, 1, 0], padVoicing: [7, 7, 5, 10], bpm: 119, swing: .16, root: 31, kick: 'dubKick', hat: 'shaker', kicks: FOUR, hats: HOUSE_HATS,
+   
     seq: [0], voice: 'sine', env: 600, q: .3, drive: 1, ring: 211, air: 1175, stab: 'dubChord', stabSteps: [2, 10], stabEvery: 1, stabFloor: .5,
     mix: { seq: 0, echo: 1.5, clap: .3, snare: .5, open: .5, clang: 0, ride: .4, drone: .7, pads: .6, sheen: .4, rumble: 1.2 } },
-  { name: 'Acid', padLine: [0, 1, 0, -2], padVoicing: [0, 0, 6, 0], bpm: 121, swing: .06, root: 29, kick: 'kick', hat: 'hat', kicks: FOUR, hats: STRAIGHT_HATS, pulse: 1,
+  { name: 'Acid', padLine: [0, 1, 0, -2], padVoicing: [0, 0, 6, 0], bpm: 121, swing: .14, root: 29, kick: 'kick', hat: 'hat', kicks: FOUR, hats: HOUSE_HATS, pulse: 1,
     seq: [0, null, 0, 12, null, 0, 1, null, 0, 0, null, 13, 0, null, 12, 0], voice: 'sawtooth', env: 3000, q: 1.1, drive: 3, ring: 367, air: 880,
     stab: 'stab', stabSteps: [3], stabEvery: 4, mix: { seq: 1.3, pads: .5, drone: .6, sheen: .3, clap: 1.2, open: 1.2 } },
-  { name: 'Ambient', padLine: [0, -4, -2, 0, 5, 3, -2, -4], padVoicing: [7, 5, 7, 10], bpm: 118, swing: 0, root: 35, kick: 'boom', hat: 'tick', kicks: [0, 8],
-    hats: [0, 0, .3, 0, 0, 0, .25, 0, 0, 0, .3, 0, 0, 0, .25, .15], seq: [0, 7, 12, 7, 0, 10], pulse: 6, voice: 'triangle', env: 500, q: .2, drive: 1,
+  { name: 'Ambient', padLine: [0, -4, -2, 0, 5, 3, -2, -4], padVoicing: [7, 5, 7, 10], bpm: 118, swing: .14, root: 35, kick: 'boom', hat: 'tick', kicks: FOUR, hats: HOUSE_HATS,
+    seq: [0, 7, 12, 7, 0, 10], pulse: 6, voice: 'triangle', env: 500, q: .2, drive: 1,
     ring: 523, air: 1976, stab: 'bell', stabSteps: [0, 7], stabEvery: 2, stabFloor: .6,
     mix: { seq: .7, echo: 1.6, clap: .3, snare: .4, open: .3, clang: 0, ride: 0, pads: 1.5, drone: 1.2, air: 1.4, rumble: .4, sub: .6 } },
-  { name: 'Electro', padLine: [0, 0, 3, -2, 0, 0, 1, -2], padVoicing: [0, 7, 0, 5], bpm: 122, swing: 0, root: 34, kick: 'boom', hat: 'tick', kicks: [0, 6, 10],
-    hats: [.4, .2, .5, .2, .4, .2, .5, .2, .4, .2, .5, .2, .4, .2, .5, .3], seq: [0, 0, 12, 0, null, 3, 0, 1], pulse: 2, voice: 'sawtooth', env: 2200, q: .8, drive: 2.5,
+  { name: 'Electro', padLine: [0, 0, 3, -2, 0, 0, 1, -2], padVoicing: [0, 7, 0, 5], bpm: 122, swing: .14, root: 34, kick: 'boom', hat: 'tick', kicks: FOUR, hats: HOUSE_HATS,
+    seq: [0, 0, 12, 0, null, 3, 0, 1], pulse: 2, voice: 'sawtooth', env: 2200, q: .8, drive: 2.5,
     ring: 177, air: 1047, stab: 'blip', stabSteps: [7, 15], stabEvery: 2, mix: { clap: 1.3, snare: 1.2, open: 0, ride: 0, clang: .5, pads: .5, rumble: .5 } },
-  { name: 'Minimal', padLine: [0, 0, 0, 1, 0, 0, -2, 0], padVoicing: [0, 0, 5, 0], bpm: 122, swing: .1, root: 32, kick: 'kick', hat: 'hat', kicks: FOUR, hats: STRAIGHT_HATS,
+  { name: 'Minimal', padLine: [0, 0, 0, 1, 0, 0, -2, 0], padVoicing: [0, 0, 5, 0], bpm: 122, swing: .16, root: 32, kick: 'kick', hat: 'hat', kicks: FOUR, hats: HOUSE_HATS,
     seq: [0, 1, 0, 12, 1], voice: 'square', env: 900, q: .4, drive: 1.2, ring: 443, air: 1568, stab: 'blip', stabSteps: [3, 6, 11], stabEvery: 1, stabFloor: .5,
     mix: { pads: .3, drone: .5, sheen: .2, air: .4, clap: .6, echo: .6, clang: .3 } },
-  { name: 'Industriel', padLine: [0, 1, 0, -6, 0, 1, -2, -1], padVoicing: [6, 0, 6, 1], bpm: 122, swing: 0, root: 33, kick: 'iron', hat: 'crushHat', kicks: FOUR, hats: STRAIGHT_HATS, pulse: 3,
+  { name: 'Industriel', padLine: [0, 1, 0, -6, 0, 1, -2, -1], padVoicing: [6, 0, 6, 1], bpm: 122, swing: .1, root: 33, kick: 'iron', hat: 'crushHat', kicks: FOUR, hats: HOUSE_HATS, pulse: 3,
     seq: [0, 12, 1, 12, 0, 13], voice: 'sawtooth', env: 2000, q: .8, drive: 4, ring: 619, air: 2093, stab: 'stab', stabSteps: [3], stabEvery: 2,
     clangSteps: [7, 13], mix: { clang: 1.8, rumble: 1.4, sheen: 1.5, open: .6 } },
 ];
@@ -552,7 +553,7 @@ const BASS = [
   { 2: [0, 3, .8], 10: [0, 3, .7] },
   { 2: [0, 3, .8], 7: [0, 2, .6], 10: [-2, 2, .7], 14: [-4, 2, .6] },
 ];
-const OPEN_HAT = [2, 6, 10, 14], OPEN_HAT_SPARSE = [6, 14], CLAP = [12];
+const OPEN_HAT = [2, 6, 10, 14], CLAP = [4, 12];
 // A progressive journey of 64 bars, looping. Levels glide from the previous section over its first `ramp` bars, so parts
 // enter and leave gradually. The target's own beat never stops; only the mix around it changes.
 // acid: cutoff in Hz, q: resonance in dB, decay: filter envelope time, pulse: sequence note spacing in sixteenths (none: no sequence). padNote: the choir glides A, G, F.
@@ -741,9 +742,9 @@ function playStep(i, t, sixteenth) {
     cutoff.cancelScheduledValues(t); cutoff.setTargetAtTime(300 + 300 * velocity, t, .005); cutoff.setTargetAtTime(220, t + .01, .15);
   }
   // Open hat, clap and snare follow the kick, so they leave with it in the breaks.
-  const open = Math.max(section.open, section.kick * .5) * mixOf('open'), clap = Math.max(section.clap, section.kick * .55) * mixOf('clap');
+  const open = Math.max(section.open, section.kick * .75) * mixOf('open'), clap = Math.max(section.clap, section.kick * .55) * mixOf('clap');
   const snare = section.kick * .8 * mixOf('snare'), clang = mixOf('clang');
-  if (open > .05 && (section.peak ? OPEN_HAT : OPEN_HAT_SPARSE).includes(bar)) trigger(bank.openHat, music.open, t, open);
+  if (open > .05 && OPEN_HAT.includes(bar)) trigger(bank.openHat, music.open, t, open);
   if (clap > .05 && CLAP.includes(bar)) trigger(bank.clap, music.clap, t, clap);
   if (snare > .05 && (bar === 4 || bar === 12)) trigger(bank.snare, music.snare, t, snare);
   // The stab rhythm is the track's; it rings in the dub delay.
