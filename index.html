@@ -529,6 +529,15 @@ const SOUNDS = {
     crackle(ctx, o, { t: .03, dur: .8, rate: 90, peak: .8, f: 4500 });
     osc(ctx, o, { f: 55, to: 28, glide: .4, peak: .6, decay: .45 });
   },
+  // A wrong cube's armour stops the slug: heavy clank, shield hum flaring, a ricochet whine and sparks.
+  deflect(ctx, o) {
+    hiss(ctx, o, { type: 'bandpass', f: 3500, q: 1, peak: .9, decay: .01 });
+    const base = rand(170, 200);
+    [1, 2.3, 3.1, 4.7].forEach((m, i) => osc(ctx, o, { f: base * m, peak: .45 / (1 + i * .5), decay: .55 / (1 + i * .3) }));
+    osc(ctx, comb(ctx, filter(ctx, ringMod(ctx, o, 37), { f: 900 }), { delay: .004, feedback: .6 }), { type: 'sawtooth', f: 90, peak: .5, attack: .005, decay: .45 });
+    osc(ctx, o, { t: .03, f: rand(1500, 1800), to: 560, glide: .4, peak: .1, attack: .01, decay: .42 });
+    crackle(ctx, o, { dur: .35, rate: 70, peak: .9, f: 5000 });
+  },
   ground(ctx, o) {
     osc(ctx, shaper(ctx, o, 3), { f: 75, to: 38, glide: .16, peak: .8, decay: .28 });
     hiss(ctx, o, { type: 'lowpass', f: 1100, to: 250, peak: .55, decay: .22 });
@@ -632,8 +641,8 @@ const variants = (n, seconds, channels, build) => Promise.all([...Array(n)].map(
 
 const bank = {};
 const bankReady = (async () => {
-  [bank.shot, bank.hitImpact, bank.ground, bank.denied, bank.reveal, bank.levelUp, bank.win, bank.reward] = await Promise.all([
-    variants(4, 1.3, 2, SOUNDS.shot), variants(3, 1.6, 1, SOUNDS.hitImpact), variants(3, 1, 1, SOUNDS.ground),
+  [bank.shot, bank.hitImpact, bank.ground, bank.deflect, bank.denied, bank.reveal, bank.levelUp, bank.win, bank.reward] = await Promise.all([
+    variants(4, 1.3, 2, SOUNDS.shot), variants(3, 1.6, 1, SOUNDS.hitImpact), variants(3, 1, 1, SOUNDS.ground), variants(3, 1, 1, SOUNDS.deflect),
     variants(1, .5, 2, SOUNDS.denied), variants(1, .8, 1, SOUNDS.reveal), variants(1, 3, 2, SOUNDS.levelUp), variants(1, 5, 2, SOUNDS.win),
     Promise.all([0, 1, 2, 3, 4].map(s => render(1, 2, reward(s)))),
   ]);
@@ -655,6 +664,7 @@ const sfx = {
     play([bank.reward[count - 1]], { gain: .55, wet: .35, delay: .12 });
   },
   ground(position) { play(bank.ground, { position, gain: 1.2, wet: .4, rate: rand(.9, 1.1) }); },
+  deflect(position) { play(bank.deflect, { position, gain: .9, wet: .45, rate: rand(.92, 1.08) }); },
   miss(position) {
     play(bank.denied, { gain: .45, wet: .15, delay: .1 });
     play(bank.reveal, { position, gain: .8, wet: .4, delay: .45 });
