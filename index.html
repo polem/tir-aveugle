@@ -882,6 +882,13 @@ const TRACKS = [
 // Adaptive layer, after Endel: the track reacts to the player rather than only to the clock.
 // agitation: how fast the head turns; depth: how long the eyes have been closed; tension: after a miss; night: the local hour.
 const mood = { agitation: 0, depth: 0, tension: 0, night: 0 };
+const readClock = () => { const now = new Date(); mood.night = (Math.cos((now.getHours() + now.getMinutes() / 60) / 12 * Math.PI) + 1) / 2; };
+readClock(); setInterval(readClock, 60000);
+// Per-frame mix targets: re-sending an unchanged target every frame piles events on the audio thread's timeline.
+function glide(param, value, timeConstant) {
+  if (Math.abs(value - (param.aim ?? NaN)) <= Math.abs(value) * .005 + 1e-4) return;
+  param.aim = value; param.setTargetAtTime(value, ac.currentTime, timeConstant);
+}
 const track = () => TRACKS[level], transpose = () => 2 ** ((track().root - ROOT) / 12), mixOf = key => track().mix?.[key] ?? 1;
 // Counter-bassline: a discreet four-bar support under the track, long notes on the off-beats, mostly the root.
 // Sixteenth step -> [semitones from the root, length in sixteenths, velocity].
@@ -1003,7 +1010,7 @@ function initMusic() {
   };
   send(1, parts.stab); send(.6, parts.clang); send(.2, parts.clap);
   // One long dark hall for the melodic parts only, inside the tone sweep; the echo dissolves into it. No drums go in.
-  const hall = new ConvolverNode(ac, { buffer: noiseBuffer(ac, coarse ? 2.5 : 3.5, coarse ? 1 : 2, x => (1 - x) ** 3) });
+  const hall = new ConvolverNode(ac, { buffer: noiseBuffer(ac, 2.5, coarse ? 1 : 2, x => (1 - x) ** 3) });
   const hallLevel = bus(.5, lowpass); hall.connect(filter(ac, filter(ac, hallLevel, { type: 'highpass', f: 350 }), { f: 2800 }));
   const toHall = (level, source) => source.connect(bus(level, hall));
   toHall(.5, stabTone); toHall(.35, acidOut); toHall(.4, parts.clang); toHall(.3, echo); toHall(.7, parts.m1); send(.5, parts.m1);
@@ -1923,26 +1930,24 @@ renderer.setAnimationLoop(ms => {
     cam.getWorldDirection(forward); up.set(0, 1, 0).applyQuaternion(q);
     setPannerPosition(sources.target, w.copy(forward).multiplyScalar(.3).add(head).lerp(targetPosition(), smooth(focus, 0, 1)));
     setPannerPosition(sources.decoy, cubes[decoy].getWorldPosition(w));
-    beaconBus.gain.setTargetAtTime(closed && !finished ? settings().beacon : 0, ac.currentTime, .05);
+    glide(beaconBus.gain, closed && !finished ? settings().beacon : 0, .05);
     // Hot-cold: the target's beat is darker the further it is from the line of sight.
     const facing = Math.max(0, forward.dot(toTarget.copy(targetPosition()).sub(head).normalize())), cold = (1 - facing ** 6) * settings().cue;
-    aimFilter.frequency.setTargetAtTime(20000 * (900 / 20000) ** cold, ac.currentTime, .05);
-    ambience.gain.setTargetAtTime(closed ? .03 : musicOn ? .05 : .12, ac.currentTime, .3);
+    glide(aimFilter.frequency, 20000 * (900 / 20000) ** cold, .05);
+    glide(ambience.gain, closed ? .03 : musicOn ? .05 : .12, .3);
     if (music) {
-      music.gain.gain.setTargetAtTime(musicOn ? closed ? settings().music : .6 : 0, ac.currentTime, .15);
-      music.eyes.frequency.setTargetAtTime(closed ? 280 : 11500, ac.currentTime, closed ? .06 : .35);
+      glide(music.gain.gain, musicOn ? closed ? settings().music : .6 : 0, .15);
+      glide(music.eyes.frequency, closed ? 280 : 11500, closed ? .06 : .35);
       // Turning fast tightens the music around the beat; stillness and long listening open space; a miss strains it with metal.
       const turn = q.angleTo(lastLook) / Math.max(dt, 1e-3); lastLook.copy(q);
       mood.agitation += (Math.min(turn / 2.5, 1) - mood.agitation) * Math.min(dt * (turn / 2.5 > mood.agitation ? 6 : .7), 1);
       mood.depth = closed ? Math.min(mood.depth + dt / 8, 1) : Math.max(mood.depth - dt / 2, 0);
       mood.tension = Math.max(mood.tension - dt / 6, 0);
-      const now = new Date(), hour = now.getHours() + now.getMinutes() / 60;
-      mood.night = (Math.cos(hour / 24 * Math.PI * 2) + 1) / 2;
-      music.moodFilter.frequency.setTargetAtTime(18000 * (1 - .4 * mood.night) * (1 / 18) ** (.75 * mood.agitation), ac.currentTime, .15);
-      music.calm.gain.setTargetAtTime((1 - .6 * mood.agitation) * (1 - .35 * mood.depth), ac.currentTime, .3);
-      music.hallLevel.gain.setTargetAtTime(.5 + .4 * mood.depth + .2 * mood.night, ac.currentTime, .5);
-      music.strain.gain.setTargetAtTime(.6 * mood.tension, ac.currentTime, .2);
-      music.kick.gain.setTargetAtTime(musicOn && !closed ? .7 : 0, ac.currentTime, .05);
+      glide(music.moodFilter.frequency, 18000 * (1 - .4 * mood.night) * (1 / 18) ** (.75 * mood.agitation), .15);
+      glide(music.calm.gain, (1 - .6 * mood.agitation) * (1 - .35 * mood.depth), .3);
+      glide(music.hallLevel.gain, .5 + .4 * mood.depth + .2 * mood.night, .5);
+      glide(music.strain.gain, .6 * mood.tension, .2);
+      glide(music.kick.gain, musicOn && !closed ? .7 : 0, .05);
     }
     const l = ac.listener;
     if (l.positionX) {
