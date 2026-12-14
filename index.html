@@ -7,167 +7,352 @@
 <style>
 body{margin:0;background:#14233a;color:#f4efe2;font:16px/1.5 Verdana,sans-serif;overflow:hidden}
 #ui{position:fixed;left:20px;bottom:20px;max-width:430px}
-#mire{position:fixed;left:50%;top:50%;width:10px;height:10px;margin:-7px;border:2px solid #fff;border-radius:50%;pointer-events:none}
+#crosshair{position:fixed;left:50%;top:50%;width:10px;height:10px;margin:-7px;border:2px solid #fff;border-radius:50%;pointer-events:none}
 button{font:inherit;background:#ffb547;color:#14233a;border:0;border-radius:6px;padding:10px 24px;cursor:pointer}
 </style>
 </head>
 <body>
-<div id="mire"></div>
+<div id="crosshair"></div>
 <div id="ui">
 <h2>Tir à l'oreille</h2>
-<p>Huit cubes identiques, un seul est le bon. Fermez les yeux pour l'entendre, tournez-vous vers lui et tirez. 5 cibles à trouver.</p>
+<p>Des cubes identiques, un seul est le bon. Fermez les yeux pour l'entendre, tournez-vous vers lui et tirez. 7 niveaux, 5 cibles chacun.</p>
 <p>Ordinateur : souris pour viser, clic pour tirer, Espace (maintenu) pour fermer les yeux.<br>Quest : gâchette pour tirer, bouton de prise (maintenu) pour fermer les yeux. Casque audio obligatoire.</p>
 <button id="go">Jouer</button>
 </div>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 <script type="module">
 import * as THREE from 'three';
-const R=new THREE.WebGLRenderer({antialias:true});R.setSize(innerWidth,innerHeight);R.xr.enabled=true;document.body.appendChild(R.domElement);
-const scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(75,innerWidth/innerHeight,.05,60);
-scene.background=new THREE.Color(0x14233a);cam.position.y=1.6;cam.rotation.order='YXZ';scene.add(cam);
-addEventListener('resize',()=>{if(R.xr.isPresenting)return;cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();R.setSize(innerWidth,innerHeight)});
-scene.add(new THREE.HemisphereLight(0xffffff,0x223344,2.5),new THREE.GridHelper(30,30,0x4a6a99,0x2a3f63));
 
-let niveau=1,TOL=21*Math.PI/180; // tolérance de visée (hitbox généreuse)
-const cubes=[...Array(8)].map((_,i)=>{
- const a=i*Math.PI/4,c=new THREE.Mesh(new THREE.BoxGeometry(.8,.8,.8),new THREE.MeshLambertMaterial({color:0xffb547}));
- c.position.set(Math.sin(a)*5,1.6,-Math.cos(a)*5);scene.add(c);return c;
+const DEG = Math.PI / 180;
+const MIXED_HEIGHTS = [1.6, 3.9, .35, 1.6, .35, 3.9, 1.6, .35];
+
+function ring(count, radii, heights) {
+  return [...Array(count)].map((_, i) => {
+    const a = i * 2 * Math.PI / count, r = radii[i % radii.length];
+    return new THREE.Vector3(Math.sin(a) * r, heights[i % heights.length], -Math.cos(a) * r);
+  });
+}
+
+// pitchCue: the beacon note gets higher for high targets and lower for low ones (HRTF elevation cues are weak).
+// spin: rad/s the cube ring turns around the player. decoy: a second cube plays a similar sound.
+const LEVELS = [
+  { name: 'Horizon', hint: 'Tout est à hauteur de tête', tol: 21, layout: ring(8, [5], [1.6]) },
+  { name: 'Hauteurs', hint: 'En haut, au milieu, en bas. Aigu = en haut', tol: 18, pitchCue: true, layout: ring(8, [3.5], MIXED_HEIGHTS) },
+  { name: 'Sans filet', hint: 'Les hauteurs, sans la note pour aider', tol: 18, layout: ring(8, [3.5], MIXED_HEIGHTS) },
+  { name: 'Profondeur', hint: 'Proches ou lointains : écoutez le volume', tol: 16, layout: ring(10, [2.5, 6.5], [1.6, 1, 2.2]) },
+  { name: 'Carrousel', hint: 'Les cubes tournent autour de vous', tol: 18, spin: .25, layout: ring(8, [4.5], [1.6]) },
+  { name: 'Leurre', hint: 'Un faux cube joue une note plus aiguë', tol: 18, decoy: true, layout: ring(8, [4], [1.6]) },
+  { name: 'Final', hint: 'Tout à la fois', tol: 15, spin: .15, decoy: true, layout: ring(12, [3, 5.5], MIXED_HEIGHTS) },
+];
+const HITS_PER_LEVEL = 5;
+const BEACON_PERIOD = .38;
+
+// ---------- Scene ----------
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(innerWidth, innerHeight); renderer.xr.enabled = true; document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(75, innerWidth / innerHeight, .05, 60);
+scene.background = new THREE.Color(0x14233a); cam.position.y = 1.6; cam.rotation.order = 'YXZ'; scene.add(cam);
+addEventListener('resize', () => {
+  if (renderer.xr.isPresenting) return;
+  cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight);
 });
+scene.add(new THREE.HemisphereLight(0xffffff, 0x223344, 2.5), new THREE.GridHelper(30, 30, 0x4a6a99, 0x2a3f63));
 
-// Niveau 1 : tout à hauteur de tête. Niveau 2 : cubes en bas, au milieu et en haut, plus proches
-const HAUTEURS=[1.6,3.9,.35,1.6,.35,3.9,1.6,.35];
-function regler(n){
- niveau=n;TOL=(n===1?21:17)*Math.PI/180;
- cubes.forEach((c,i)=>{const a=i*Math.PI/4,r=n===1?5:3.5;c.position.set(Math.sin(a)*r,n===1?1.6:HAUTEURS[i],-Math.cos(a)*r)});
-}
-const veil=new THREE.Mesh(new THREE.SphereGeometry(12,16,12),new THREE.MeshBasicMaterial({color:0,side:THREE.BackSide,transparent:true,opacity:0,depthTest:false}));
-veil.renderOrder=10;scene.add(veil);
-
-const cv=document.createElement('canvas');cv.width=512;cv.height=96;const cx=cv.getContext('2d'),tex=new THREE.CanvasTexture(cv);
-const panneau=new THREE.Sprite(new THREE.SpriteMaterial({map:tex}));panneau.position.set(0,3,-4);panneau.scale.set(3,.56,1);scene.add(panneau);
-function ecrire(t){cx.clearRect(0,0,512,96);cx.fillStyle='#fff';cx.font='34px Verdana';cx.textAlign='center';cx.fillText(t,256,60);tex.needsUpdate=true}
-ecrire('Fermez les yeux et écoutez');
-
-// Grande annonce devant les yeux au passage au niveau 2
-const bc=document.createElement('canvas');bc.width=512;bc.height=192;const bx=bc.getContext('2d');
-bx.textAlign='center';bx.fillStyle='#ffb547';bx.font='bold 84px Verdana';bx.fillText('NIVEAU 2',256,90);
-bx.fillStyle='#fff';bx.font='26px Verdana';bx.fillText('Niveau 1 réussi ! En haut et en bas',256,155);
-const annonce=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(bc),transparent:true,depthTest:false}));
-annonce.renderOrder=30;annonce.scale.set(1.6,.6,1);annonce.visible=false;scene.add(annonce);let montre=0;
-let bip=900,ac,pan,bus,cible=0,touches=0,tirs=0,debut=0,fini=false;
-function placer(){
- let n;do n=Math.floor(Math.random()*8);while(n===cible);cible=n;
- const p=cubes[n].position;pan.positionX.value=p.x;pan.positionY.value=p.y;pan.positionZ.value=p.z;
- bip=p.y>2?1800:p.y<1?450:900; // aigu = haut, grave = bas
-}
-function son(freq,dur,vol,dest,type='sine',delai=0){
- const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime+delai;o.type=type;o.frequency.value=freq;
- g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.001,t+dur);o.connect(g);g.connect(dest);o.start(t);o.stop(t+dur);
-}
-function detonation(){
- const t=ac.currentTime,n=ac.sampleRate*.35,b=ac.createBuffer(1,n,ac.sampleRate),d=b.getChannelData(0);
- for(let i=0;i<n;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/n,3);
- const s=ac.createBufferSource(),f=ac.createBiquadFilter(),g=ac.createGain();s.buffer=b;
- // claquement : souffle dont les aigus s'éteignent vite
- f.type='lowpass';f.frequency.setValueAtTime(9000,t);f.frequency.exponentialRampToValueAtTime(300,t+.3);
- g.gain.value=.9;s.connect(f);f.connect(g);g.connect(ac.destination);s.start(t);
- // coup grave
- const o=ac.createOscillator(),h=ac.createGain();o.frequency.setValueAtTime(160,t);o.frequency.exponentialRampToValueAtTime(40,t+.15);
- h.gain.setValueAtTime(.8,t);h.gain.exponentialRampToValueAtTime(.001,t+.2);o.connect(h);h.connect(ac.destination);o.start(t);o.stop(t+.2);
-}
-function init(){
- ac=new AudioContext();
- pan=new PannerNode(ac,{panningModel:'HRTF',rolloffFactor:.3});bus=ac.createGain();bus.gain.value=0;pan.connect(bus);bus.connect(ac.destination);
- // Balise : souffle bref (riche en fréquences, facile à localiser) + note
- const b=ac.createBuffer(1,ac.sampleRate*.12,ac.sampleRate),d=b.getChannelData(0);
- for(let i=0;i<d.length;i++)d[i]=(Math.random()*2-1)*(1-i/d.length);
- setInterval(()=>{const s=ac.createBufferSource();s.buffer=b;s.connect(pan);s.start();son(bip,.18,.3,pan,'triangle')},350);
- placer();
+const carousel = new THREE.Group(); scene.add(carousel);
+const cubeGeo = new THREE.BoxGeometry(.8, .8, .8);
+let cubes = [];
+function buildCubes(layout) {
+  cubes.forEach(c => carousel.remove(c));
+  carousel.rotation.y = 0;
+  cubes = layout.map(p => {
+    const c = new THREE.Mesh(cubeGeo, new THREE.MeshLambertMaterial({ color: 0xffb547, emissive: 0 }));
+    c.position.copy(p); carousel.add(c); return c;
+  });
 }
 
-let flash=0,eclat=0;
-// Petit flash à l'endroit du cube touché (visible aussi "les yeux fermés")
-const gc=document.createElement('canvas');gc.width=gc.height=128;const gx=gc.getContext('2d'),gr=gx.createRadialGradient(64,64,0,64,64,64);
-gr.addColorStop(0,'rgba(255,255,255,1)');gr.addColorStop(.3,'rgba(255,220,130,.8)');gr.addColorStop(1,'rgba(255,180,70,0)');gx.fillStyle=gr;gx.fillRect(0,0,128,128);
-const halo=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(gc),transparent:true,opacity:0,depthTest:false,blending:THREE.AdditiveBlending}));
-halo.renderOrder=20;scene.add(halo);
-const trait=new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(),new THREE.Vector3()]),new THREE.LineBasicMaterial({color:0xffffff}));
-trait.frustumCulled=false;trait.visible=false;scene.add(trait);
-const o=new THREE.Vector3(),dir=new THREE.Vector3(),v=new THREE.Vector3(),q=new THREE.Quaternion();
-function tirer(obj){
- if(!ac||fini)return;
- obj.getWorldPosition(o);obj.getWorldQuaternion(q);dir.set(0,0,-1).applyQuaternion(q);
- tirs++;detonation();
- trait.geometry.setFromPoints([o.clone().addScaledVector(dir,.3).setY(o.y-.08),o.clone().addScaledVector(dir,8)]);flash=.1;
- const angle=dir.angleTo(v.copy(cubes[cible].position).sub(o));
- if(angle<TOL){
-  touches++;halo.position.copy(cubes[cible].position);eclat=1;
- [660,880,1320].forEach((f,i)=>son(f,.4,.3,ac.destination,'sine',.15+i*.1));
-  if(touches===5&&niveau===1){regler(2);touches=0;placer();ecrire('Niveau 2 : 0/5');montre=3;
-   [523,659,784,1047].forEach((f,i)=>son(f,.5,.3,ac.destination,'triangle',.7+i*.16));return}
-  if(touches===5){fini=true;ecrire('Gagné : '+Math.round((performance.now()-debut)/1000)+' s, '+tirs+' tirs');return}
-  placer();ecrire('Niveau '+niveau+' : '+touches+'/5');
- }else{son(90,.3,.5,ac.destination,'square',.12);ecrire('Raté. Niveau '+niveau+' : '+touches+'/5')}
+const veil = new THREE.Mesh(new THREE.SphereGeometry(12, 16, 12),
+  new THREE.MeshBasicMaterial({ color: 0, side: THREE.BackSide, transparent: true, opacity: 0, depthTest: false }));
+veil.renderOrder = 10; scene.add(veil);
+
+const panelCanvas = document.createElement('canvas'); panelCanvas.width = 512; panelCanvas.height = 96;
+const panelCtx = panelCanvas.getContext('2d'), panelTex = new THREE.CanvasTexture(panelCanvas);
+const panel = new THREE.Sprite(new THREE.SpriteMaterial({ map: panelTex }));
+panel.position.set(0, 3, -4); panel.scale.set(3, .56, 1); scene.add(panel);
+function write(text) {
+  panelCtx.clearRect(0, 0, 512, 96); panelCtx.fillStyle = '#fff'; panelCtx.font = '34px Verdana'; panelCtx.textAlign = 'center';
+  panelCtx.fillText(text, 256, 60); panelTex.needsUpdate = true;
 }
 
-let yeux=false,k=0;
-const mains=[0,1].map(i=>{
- const c=R.xr.getController(i);scene.add(c);
- const arme=new THREE.Mesh(new THREE.BoxGeometry(.04,.06,.22),new THREE.MeshLambertMaterial({color:0xdddddd}));arme.position.z=-.08;c.add(arme);
- c.addEventListener('selectstart',()=>tirer(c));
- c.addEventListener('squeezestart',()=>c.userData.prise=true);
- c.addEventListener('squeezeend',()=>c.userData.prise=false);
- c.addEventListener('disconnected',()=>c.userData.prise=false);
- return c;
-});
-const dom=R.domElement;let bouge=0;
-dom.addEventListener('pointerdown',e=>{bouge=0;if(!document.pointerLockElement)dom.setPointerCapture(e.pointerId)});
-dom.addEventListener('pointermove',e=>{
- if(R.xr.isPresenting||(document.pointerLockElement!==dom&&!dom.hasPointerCapture(e.pointerId)))return;
- bouge+=Math.abs(e.movementX)+Math.abs(e.movementY);
- cam.rotation.y-=e.movementX*.003;cam.rotation.x=Math.max(-1.2,Math.min(1.2,cam.rotation.x-e.movementY*.003));
-});
-dom.addEventListener('pointerup',()=>{
- if(R.xr.isPresenting||!ac)return;
- // le tout premier clic sert seulement à activer la souris
- if(document.pointerLockElement===dom||(dom.dataset.vu&&bouge<6))tirer(cam);
- dom.dataset.vu=1;
- if(!document.pointerLockElement){const p=dom.requestPointerLock();if(p&&p.catch)p.catch(()=>{})}
-});
-addEventListener('keydown',e=>{if(e.code==='Space'){e.preventDefault();yeux=true}});
-addEventListener('keyup',e=>{if(e.code==='Space')yeux=false});
+const bannerCanvas = document.createElement('canvas'); bannerCanvas.width = 512; bannerCanvas.height = 192;
+const bannerCtx = bannerCanvas.getContext('2d'), bannerTex = new THREE.CanvasTexture(bannerCanvas);
+const banner = new THREE.Sprite(new THREE.SpriteMaterial({ map: bannerTex, transparent: true, depthTest: false }));
+banner.renderOrder = 30; banner.scale.set(1.6, .6, 1); banner.visible = false; scene.add(banner);
+let bannerTime = 0;
+function announce(title, subtitle) {
+  bannerCtx.clearRect(0, 0, 512, 192); bannerCtx.textAlign = 'center';
+  bannerCtx.fillStyle = '#ffb547'; bannerCtx.font = 'bold 72px Verdana'; bannerCtx.fillText(title, 256, 90);
+  bannerCtx.fillStyle = '#fff'; bannerCtx.font = '26px Verdana'; bannerCtx.fillText(subtitle, 256, 155);
+  bannerTex.needsUpdate = true; bannerTime = 3;
+}
 
-const tete=new THREE.Vector3(),av=new THREE.Vector3(),haut=new THREE.Vector3();let last=0;
-R.setAnimationLoop(ms=>{
- const dt=Math.min((ms-last)/1000,.05);last=ms;
- const ferme=yeux||mains.some(c=>c.userData.prise);
- k=ferme?Math.min(k+dt*6,1):Math.max(k-dt*2,0);veil.material.opacity=k;
- cam.getWorldPosition(tete);veil.position.copy(tete);
- montre=Math.max(montre-dt,0);annonce.visible=montre>0;annonce.material.opacity=Math.min(montre,1);
- cam.getWorldQuaternion(q);annonce.position.set(0,0,-2).applyQuaternion(q).add(tete);
- flash-=dt;eclat=Math.max(eclat-dt/.4,0);halo.material.opacity=eclat;halo.scale.setScalar(1.5+(1-eclat)*2);
- trait.visible=flash>0&&!ferme;
- cubes.forEach(c=>c.rotation.y+=dt*.5);
- document.getElementById('mire').hidden=ferme||R.xr.isPresenting;
- if(ac){
-  bus.gain.setTargetAtTime(ferme&&!fini?1:0,ac.currentTime,.05);
-  cam.getWorldDirection(av);cam.getWorldQuaternion(q);haut.set(0,1,0).applyQuaternion(q);
-  const l=ac.listener;
-  if(l.positionX){[l.positionX.value,l.positionY.value,l.positionZ.value]=tete.toArray();
-   [l.forwardX.value,l.forwardY.value,l.forwardZ.value]=av.toArray();[l.upX.value,l.upY.value,l.upZ.value]=haut.toArray()}
-  else{l.setPosition(...tete.toArray());l.setOrientation(...av.toArray(),...haut.toArray())}
- }
- R.render(scene,cam);
-});
+// ---------- Audio ----------
+let ac, master, reverbSend, beaconBus, ambience;
 
-const jouer=n=>async e=>{
- e.target.blur();
- if(!ac)init();ac.resume();regler(n);placer();touches=tirs=0;montre=0;fini=false;debut=performance.now();ecrire('Fermez les yeux et écoutez');
- if(navigator.xr&&await navigator.xr.isSessionSupported('immersive-vr')){
-  R.xr.setSession(await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor']}));
- }
+function noiseBuffer(seconds, shape = () => 1, channels = 1) {
+  const b = ac.createBuffer(channels, ac.sampleRate * seconds, ac.sampleRate);
+  for (let ch = 0; ch < channels; ch++) {
+    const d = b.getChannelData(ch);
+    for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * shape(i / d.length);
+  }
+  return b;
+}
+
+function out(node, wet = 0) {
+  node.connect(master);
+  if (wet) { const g = new GainNode(ac, { gain: wet }); node.connect(g); g.connect(reverbSend); }
+}
+
+function tone(freq, dur, vol, dest, { type = 'sine', delay = 0, glideFrom } = {}) {
+  const t = ac.currentTime + delay, o = new OscillatorNode(ac, { type, frequency: glideFrom ?? freq }), g = new GainNode(ac, { gain: 0 });
+  if (glideFrom) o.frequency.exponentialRampToValueAtTime(freq, t + .03);
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .004); g.gain.exponentialRampToValueAtTime(.001, t + dur);
+  o.connect(g); g.connect(dest); o.start(t); o.stop(t + dur + .05);
+}
+
+function noiseBurst(dur, vol, dest, { delay = 0, filter = 'bandpass', freq = 3000, q = .7, sweepTo } = {}) {
+  const t = ac.currentTime + delay, s = new AudioBufferSourceNode(ac, { buffer: noiseBuffer(dur, x => Math.pow(1 - x, 2)) });
+  const f = new BiquadFilterNode(ac, { type: filter, frequency: freq, Q: q }), g = new GainNode(ac, { gain: vol });
+  if (sweepTo) f.frequency.exponentialRampToValueAtTime(sweepTo, t + dur);
+  s.connect(f); f.connect(g); g.connect(dest); s.start(t);
+}
+
+function spatial(position, { ref = 1.5, rolloff = 1.2 } = {}) {
+  const p = new PannerNode(ac, { panningModel: 'HRTF', distanceModel: 'inverse', refDistance: ref, rolloffFactor: rolloff });
+  if (position) setPannerPosition(p, position);
+  return p;
+}
+function setPannerPosition(p, v) { p.positionX.value = v.x; p.positionY.value = v.y; p.positionZ.value = v.z; }
+
+function initAudio() {
+  ac = new AudioContext();
+  master = new DynamicsCompressorNode(ac, { threshold: -14, knee: 8, ratio: 4, attack: .003, release: .2 });
+  master.connect(ac.destination);
+
+  // A short room tail helps front/back localisation, which bare HRTF does poorly.
+  const reverb = new ConvolverNode(ac, { buffer: noiseBuffer(1.6, x => Math.pow(1 - x, 4), 2) });
+  reverbSend = new GainNode(ac, { gain: .35 }); reverbSend.connect(reverb); reverb.connect(master);
+
+  beaconBus = new GainNode(ac, { gain: 0 }); out(beaconBus, .25);
+
+  ambience = new GainNode(ac, { gain: 0 });
+  const wind = new AudioBufferSourceNode(ac, { buffer: noiseBuffer(4, () => .5, 2), loop: true });
+  const windFilter = new BiquadFilterNode(ac, { type: 'lowpass', frequency: 380 });
+  const lfo = new OscillatorNode(ac, { frequency: .08 }), lfoDepth = new GainNode(ac, { gain: 160 });
+  lfo.connect(lfoDepth); lfoDepth.connect(windFilter.frequency); lfo.start();
+  wind.connect(windFilter); windFilter.connect(ambience); ambience.connect(master); wind.start();
+
+  sources.target = spatial(); sources.target.connect(beaconBus);
+  sources.decoy = spatial(); sources.decoy.connect(beaconBus);
+  setInterval(pulse, BEACON_PERIOD * 1000);
+}
+
+const sources = {};
+function beaconNote() {
+  if (!LEVELS[level].pitchCue) return 700;
+  const y = targetPosition().y;
+  return y > 2 ? 1400 : y < 1 ? 350 : 700;
+}
+function beaconSound(dest, note, delay = 0) {
+  noiseBurst(.05, .9, dest, { delay, freq: 3200, q: .6 });
+  tone(note, .16, .35, dest, { type: 'triangle', delay, glideFrom: note * 1.5 });
+}
+function pulse() {
+  if (finished) return;
+  beaconSound(sources.target, beaconNote());
+  if (LEVELS[level].decoy) beaconSound(sources.decoy, 1050, BEACON_PERIOD / 2);
+}
+
+const sfx = {
+  shot() {
+    const t = ac.currentTime, crack = new AudioBufferSourceNode(ac, { buffer: noiseBuffer(.35, x => Math.pow(1 - x, 3)) });
+    const f = new BiquadFilterNode(ac, { type: 'lowpass', frequency: 9000 }), g = new GainNode(ac, { gain: .7 });
+    f.frequency.setValueAtTime(9000, t); f.frequency.exponentialRampToValueAtTime(300, t + .3);
+    crack.connect(f); f.connect(g); out(g, .6); crack.start(t);
+    const boom = new GainNode(ac, { gain: 1 }); out(boom, .3);
+    tone(40, .2, .6, boom, { glideFrom: 160 });
+  },
+  hit(position) {
+    const p = spatial(position, { ref: 3 }); out(p, .5);
+    [1, 2.76, 5.4].forEach((m, i) => tone(880 * m, 1.2 / (i + 1), .25 / (i + 1), p, { delay: .12 }));
+    const g = new GainNode(ac, { gain: 1 }); out(g, .4);
+    [660, 880, 1320].forEach((f, i) => tone(f, .35, .14, g, { delay: .25 + i * .08 }));
+  },
+  // The miss thud comes from where the target really was, so each miss teaches something.
+  miss(position) {
+    const g = new GainNode(ac, { gain: 1 }); out(g, .2);
+    tone(70, .3, .5, g, { type: 'square', delay: .1, glideFrom: 110 });
+    const p = spatial(position, { ref: 3 }); out(p, .4);
+    tone(320, .12, .5, p, { delay: .3 }); noiseBurst(.04, .6, p, { delay: .3, freq: 1800, q: 2 });
+  },
+  eyes(closing) {
+    const g = new GainNode(ac, { gain: 1 }); out(g, .3);
+    noiseBurst(.25, .12, g, { filter: 'lowpass', freq: closing ? 1800 : 300, sweepTo: closing ? 300 : 1800 });
+  },
+  levelUp() {
+    const g = new GainNode(ac, { gain: 1 }); out(g, .5);
+    [523, 659, 784, 1047].forEach((f, i) => { tone(f, .5, .18, g, { type: 'triangle', delay: .6 + i * .14 }); tone(f / 2, .6, .12, g, { delay: .6 + i * .14 }); });
+  },
+  win() {
+    const g = new GainNode(ac, { gain: 1 }); out(g, .6);
+    [523, 659, 784, 1047, 784, 1047, 1319].forEach((f, i) => tone(f, i === 6 ? 1.4 : .4, .18, g, { type: 'triangle', delay: .6 + i * .13 }));
+    [262, 330, 392].forEach(f => tone(f, 2, .1, g, { delay: 1.4 }));
+  },
 };
-document.getElementById('go').onclick=jouer(1);
+
+// ---------- Game ----------
+let level = 0, target = 0, decoy = 1, hits = 0, shots = 0, levelStart = 0, finished = true, results = [];
+const v = new THREE.Vector3();
+function targetPosition() { return cubes[target].getWorldPosition(v); }
+
+function pickTarget() {
+  const n = cubes.length;
+  let t; do t = Math.floor(Math.random() * n); while (t === target);
+  target = t;
+  let d; do d = Math.floor(Math.random() * n); while (d === target);
+  decoy = d;
+}
+
+function startLevel(i) {
+  level = i; hits = shots = 0; levelStart = performance.now();
+  buildCubes(LEVELS[i].layout); target = -1; pickTarget();
+  announce('NIVEAU ' + (i + 1), LEVELS[i].name + ' · ' + LEVELS[i].hint);
+  write(LEVELS[i].name + ' : 0/' + HITS_PER_LEVEL);
+}
+
+function saveBest(i, time, shotCount) {
+  const key = 'tir-aveugle.best.' + i, best = JSON.parse(localStorage.getItem(key) || 'null');
+  if (!best || time < best.time) localStorage.setItem(key, JSON.stringify({ time, shots: shotCount }));
+}
+
+function finishLevel() {
+  const time = Math.round((performance.now() - levelStart) / 1000);
+  results.push({ time, shots }); saveBest(level, time, shots);
+  if (level + 1 < LEVELS.length) { sfx.levelUp(); startLevel(level + 1); return; }
+  finished = true; sfx.win();
+  const total = results.reduce((s, r) => s + r.time, 0), totalShots = results.reduce((s, r) => s + r.shots, 0);
+  write('Gagné : ' + total + ' s, ' + totalShots + ' tirs');
+  announce('BRAVO', 'Gâchette ou clic pour rejouer');
+}
+
+let flash = 0, glow = 0, missGlow = 0, missCube = null;
+const haloCanvas = document.createElement('canvas'); haloCanvas.width = haloCanvas.height = 128;
+const haloCtx = haloCanvas.getContext('2d'), grad = haloCtx.createRadialGradient(64, 64, 0, 64, 64, 64);
+grad.addColorStop(0, 'rgba(255,255,255,1)'); grad.addColorStop(.3, 'rgba(255,220,130,.8)'); grad.addColorStop(1, 'rgba(255,180,70,0)');
+haloCtx.fillStyle = grad; haloCtx.fillRect(0, 0, 128, 128);
+const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(haloCanvas), transparent: true, opacity: 0, depthTest: false, blending: THREE.AdditiveBlending }));
+halo.renderOrder = 20; scene.add(halo);
+const tracer = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]), new THREE.LineBasicMaterial({ color: 0xffffff }));
+tracer.frustumCulled = false; tracer.visible = false; scene.add(tracer);
+
+const origin = new THREE.Vector3(), dir = new THREE.Vector3(), q = new THREE.Quaternion(), w = new THREE.Vector3();
+function shoot(obj) {
+  if (!ac) return;
+  if (finished) { if (bannerTime > 0 || !results.length) return; startGame(0); return; }
+  obj.getWorldPosition(origin); obj.getWorldQuaternion(q); dir.set(0, 0, -1).applyQuaternion(q);
+  shots++; sfx.shot();
+  tracer.geometry.setFromPoints([origin.clone().addScaledVector(dir, .3).setY(origin.y - .08), origin.clone().addScaledVector(dir, 8)]); flash = .1;
+
+  // The closest cube to the aim line wins, so neighbours never both count.
+  let best = -1, bestAngle = Infinity;
+  cubes.forEach((c, i) => { const a = dir.angleTo(c.getWorldPosition(w).sub(origin)); if (a < bestAngle) { bestAngle = a; best = i; } });
+  const pos = targetPosition().clone();
+
+  if (best === target && bestAngle < LEVELS[level].tol * DEG) {
+    hits++; halo.position.copy(pos); glow = 1; sfx.hit(pos);
+    if (hits === HITS_PER_LEVEL) { finishLevel(); return; }
+    write(LEVELS[level].name + ' : ' + hits + '/' + HITS_PER_LEVEL);
+  } else {
+    sfx.miss(pos); missCube = cubes[target]; missGlow = 1;
+    write('Raté. ' + LEVELS[level].name + ' : ' + hits + '/' + HITS_PER_LEVEL);
+  }
+  pickTarget();
+}
+
+// ---------- Input ----------
+let eyesKey = false, eyesWereClosed = false, veilAmount = 0;
+const hands = [0, 1].map(i => {
+  const c = renderer.xr.getController(i); scene.add(c);
+  const gun = new THREE.Mesh(new THREE.BoxGeometry(.04, .06, .22), new THREE.MeshLambertMaterial({ color: 0xdddddd })); gun.position.z = -.08; c.add(gun);
+  c.addEventListener('selectstart', () => shoot(c));
+  c.addEventListener('squeezestart', () => c.userData.squeeze = true);
+  c.addEventListener('squeezeend', () => c.userData.squeeze = false);
+  c.addEventListener('disconnected', () => c.userData.squeeze = false);
+  return c;
+});
+const dom = renderer.domElement; let dragged = 0;
+dom.addEventListener('pointerdown', e => { dragged = 0; if (!document.pointerLockElement) dom.setPointerCapture(e.pointerId); });
+dom.addEventListener('pointermove', e => {
+  if (renderer.xr.isPresenting || (document.pointerLockElement !== dom && !dom.hasPointerCapture(e.pointerId))) return;
+  dragged += Math.abs(e.movementX) + Math.abs(e.movementY);
+  cam.rotation.y -= e.movementX * .003; cam.rotation.x = Math.max(-1.2, Math.min(1.2, cam.rotation.x - e.movementY * .003));
+});
+dom.addEventListener('pointerup', () => {
+  if (renderer.xr.isPresenting || !ac) return;
+  // The very first click only grabs the mouse.
+  if (document.pointerLockElement === dom || (dom.dataset.seen && dragged < 6)) shoot(cam);
+  dom.dataset.seen = 1;
+  if (!document.pointerLockElement) { const p = dom.requestPointerLock(); if (p && p.catch) p.catch(() => {}); }
+});
+addEventListener('keydown', e => { if (e.code === 'Space') { e.preventDefault(); eyesKey = true; } });
+addEventListener('keyup', e => { if (e.code === 'Space') eyesKey = false; });
+
+// ---------- Loop ----------
+const head = new THREE.Vector3(), forward = new THREE.Vector3(), up = new THREE.Vector3(); let last = 0;
+renderer.setAnimationLoop(ms => {
+  const dt = Math.min((ms - last) / 1000, .05); last = ms;
+  const closed = eyesKey || hands.some(c => c.userData.squeeze);
+  if (ac && closed !== eyesWereClosed) sfx.eyes(closed);
+  eyesWereClosed = closed;
+  veilAmount = closed ? Math.min(veilAmount + dt * 6, 1) : Math.max(veilAmount - dt * 2, 0); veil.material.opacity = veilAmount;
+  cam.getWorldPosition(head); veil.position.copy(head);
+  bannerTime = Math.max(bannerTime - dt, 0); banner.visible = bannerTime > 0; banner.material.opacity = Math.min(bannerTime, 1);
+  cam.getWorldQuaternion(q); banner.position.set(0, 0, -2).applyQuaternion(q).add(head);
+  flash -= dt; glow = Math.max(glow - dt / .4, 0); halo.material.opacity = glow; halo.scale.setScalar(1.5 + (1 - glow) * 2);
+  missGlow = Math.max(missGlow - dt / .8, 0);
+  cubes.forEach(c => { c.rotation.y += dt * .5; c.material.emissive.setRGB(c === missCube ? missGlow * .8 : 0, 0, 0); });
+  tracer.visible = flash > 0 && !closed;
+  if (!finished && LEVELS[level].spin) carousel.rotation.y += dt * LEVELS[level].spin;
+  document.getElementById('crosshair').hidden = closed || renderer.xr.isPresenting;
+  if (ac) {
+    setPannerPosition(sources.target, targetPosition());
+    setPannerPosition(sources.decoy, cubes[decoy].getWorldPosition(w));
+    beaconBus.gain.setTargetAtTime(closed && !finished ? 1 : 0, ac.currentTime, .05);
+    ambience.gain.setTargetAtTime(closed ? .015 : .06, ac.currentTime, .3);
+    cam.getWorldDirection(forward); up.set(0, 1, 0).applyQuaternion(q);
+    const l = ac.listener;
+    if (l.positionX) {
+      [l.positionX.value, l.positionY.value, l.positionZ.value] = head.toArray();
+      [l.forwardX.value, l.forwardY.value, l.forwardZ.value] = forward.toArray();
+      [l.upX.value, l.upY.value, l.upZ.value] = up.toArray();
+    } else { l.setPosition(...head.toArray()); l.setOrientation(...forward.toArray(), ...up.toArray()); }
+  }
+  renderer.render(scene, cam);
+});
+
+// Checked up front so requestSession runs inside the click's user activation.
+let xrSupported = false;
+navigator.xr?.isSessionSupported('immersive-vr').then(s => xrSupported = s);
+
+function startGame(i) {
+  if (!ac) initAudio();
+  ac.resume(); results = []; finished = false; startLevel(i);
+}
+document.getElementById('go').onclick = e => {
+  e.target.blur(); startGame(0);
+  if (xrSupported) navigator.xr.requestSession('immersive-vr', { optionalFeatures: ['local-floor'] }).then(s => renderer.xr.setSession(s));
+};
+buildCubes(LEVELS[0].layout);
+write('Fermez les yeux et écoutez');
 </script>
 </body>
 </html>
