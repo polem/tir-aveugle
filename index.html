@@ -649,49 +649,82 @@ const armor = bumpMaps(256, 3, ctx => {
   [52, 204].forEach(x => [52, 204].forEach(y => { ctx.beginPath(); ctx.arc(x, y, 5, 0, 7); ctx.fill(); }));
   ctx.fillStyle = '#c8c8c8'; ctx.fillRect(70, 62, 116, 60);
 });
-// Training drones: two brushed hemispheres over a glowing core that shows through the equatorial gap, one scanner eye, ports, a mast and a thruster.
-const HULL = .38, hull = bumpMaps(coarse ? 256 : 512, 2, ctx => {
-  ctx.scale(ctx.canvas.width / 256, ctx.canvas.width / 256); ctx.fillStyle = '#b4b4b4'; ctx.fillRect(0, 0, 256, 256);
-  [[0, 50, 4, '#c8c8c8'], [50, 106, 6, '#a2a2a2'], [150, 206, 6, '#c8c8c8'], [206, 256, 4, '#a2a2a2']].forEach(([top, bottom, panels, alt], row) => {
+// Training drones: a matte composite pressure hull with a thin sensor slit, carried in an RCS ring, with a sensor turret, radiator, dish and main bell.
+// One layout painted twice, as relief and as colour, so seams and fasteners line up in both maps.
+const HULL = .34, RING = .46, hullPaint = colored => ctx => {
+  const tone = colored ? ['#a8a9a4', '#8d9092', '#bcb9ae', '#4b4e54'] : ['#b4b4b4', '#a6a6a6', '#c2c2c2', '#989898'], line = colored ? '#25272a' : '#303030';
+  ctx.scale(ctx.canvas.width / 256, ctx.canvas.width / 256); ctx.fillStyle = tone[0]; ctx.fillRect(0, 0, 256, 256);
+  [[0, 50, 4], [50, 118, 7], [138, 206, 7], [206, 256, 4]].forEach(([top, bottom, panels], row) => {
     for (let i = 0; i < panels; i++) {
-      const x = (i + row * .37) * 256 / panels;
-      if (i % 3 === row % 2) { ctx.fillStyle = alt; ctx.fillRect(x, top, 256 / panels, bottom - top); ctx.fillRect(x - 256, top, 256 / panels, bottom - top); }
-      ctx.fillStyle = '#303030'; ctx.fillRect(x % 256 - 1, top, 2, bottom - top);
-      [top + 7, bottom - 7].forEach(y => [5, -5].forEach(dx => { ctx.beginPath(); ctx.arc((x + dx + 256) % 256, y, 1.3, 0, 7); ctx.fill(); }));
+      const width = 256 / panels, x = (i + row * .37) * width;
+      ctx.fillStyle = tone[[0, 1, 0, 2, 0, 3, 2][(i * 5 + row * 3) % 7]]; ctx.fillRect(x, top, width, bottom - top); ctx.fillRect(x - 256, top, width, bottom - top);
     }
-    ctx.fillStyle = '#303030'; ctx.fillRect(0, bottom - 1, 256, 2);
+    ctx.fillStyle = line; ctx.fillRect(0, bottom - 1, 256, 2);
+    for (let i = 0; i < panels; i++) {
+      const x = (i + row * .37) * 256 / panels % 256;
+      ctx.fillRect(x - 1, top, 2, bottom - top);
+      for (let y = top + 6; y < bottom - 3; y += 11) [4, -4].forEach(dx => { ctx.beginPath(); ctx.arc((x + dx + 256) % 256, y, 1.1, 0, 7); ctx.fill(); });
+    }
   });
-  for (let y = 0; y < 256; y++) { ctx.fillStyle = `rgba(${Math.random() < .5 ? '0,0,0' : '255,255,255'},.06)`; ctx.fillRect(0, y, 256, 1); }
-  ctx.fillStyle = '#2a2a2a'; ctx.fillRect(0, 112, 256, 32);
-});
-const hullMat = new THREE.MeshStandardMaterial({ envMap, color: 0xdfe5ee, metalness: .9, roughness: .5, map: hull.relief, roughnessMap: hull.relief, normalMap: hull.normal, side: THREE.DoubleSide });
+  if (colored) {
+    ctx.fillStyle = '#2b2d30'; ctx.font = 'bold 14px monospace'; ctx.fillText('TR-07', 96, 84); ctx.fillText('A2', 154, 186);
+    ctx.font = 'bold 7px monospace'; ctx.fillText('MK4 // 0413', 96, 94); ctx.fillText('N2 4.1 MPa', 16, 160); ctx.fillText('RCS 3', 222, 76);
+    ctx.fillStyle = '#c6c6c0'; ctx.fillRect(16, 166, 22, 10); ctx.fillStyle = '#2b2d30'; [169, 172].forEach(y => ctx.fillRect(18, y, 16, 1));
+    for (let i = 0; i < 7; i++) { ctx.fillStyle = i % 2 ? '#2b2d30' : '#a8862e'; ctx.beginPath(); ctx.moveTo(196 + i * 6, 200); ctx.lineTo(202 + i * 6, 200); ctx.lineTo(206 + i * 6, 190); ctx.lineTo(200 + i * 6, 190); ctx.fill(); }
+    ctx.fillStyle = '#7c3a2c'; for (let x = 0; x < 256; x += 12) ctx.fillRect(x, 146, 7, 1.5);
+    // Heat discolouration around the main bell, soot at the slit, dust streaks.
+    const heat = ctx.createLinearGradient(0, 196, 0, 256);
+    [[0, 'rgba(150,110,60,0)'], [.4, 'rgba(150,108,58,.45)'], [.7, 'rgba(74,66,112,.5)'], [1, 'rgba(24,20,20,.85)']].forEach(stop => heat.addColorStop(...stop));
+    ctx.fillStyle = heat; ctx.fillRect(0, 196, 256, 60);
+    for (let i = 0; i < 400; i++) { ctx.fillStyle = `rgba(${Math.random() < .6 ? '30,28,26' : '210,200,185'},${randFloat(.05, .22)})`; ctx.fillRect(Math.random() * 256, Math.random() * 256, randFloat(.6, 2.5), randFloat(.6, 2)); }
+    for (let i = 0; i < 30; i++) { ctx.fillStyle = `rgba(40,34,28,${randFloat(.05, .14)})`; ctx.fillRect(Math.random() * 256, Math.random() * 230, randFloat(1, 3), randFloat(12, 45)); }
+  } else for (let y = 0; y < 256; y++) { ctx.fillStyle = `rgba(${Math.random() < .5 ? '0,0,0' : '255,255,255'},.05)`; ctx.fillRect(0, y, 256, 1); }
+  ctx.fillStyle = colored ? '#1b1d20' : '#2a2a2a'; ctx.fillRect(0, 118, 256, 20);
+};
+const hull = bumpMaps(coarse ? 256 : 512, 2, hullPaint(false)), hullColor = canvasTexture(coarse ? 256 : 512, coarse ? 256 : 512, hullPaint(true));
+hullColor.wrapS = THREE.RepeatWrapping;
+const hullMat = new THREE.MeshStandardMaterial({ envMap, metalness: .3, roughness: .95, map: hullColor, emissive: 0xffffff, emissiveMap: hullColor, emissiveIntensity: .1, roughnessMap: hull.relief, normalMap: hull.normal, side: THREE.DoubleSide });
 // A partial sphere keeps the UVs of the whole one, so every piece of hull samples the same panels.
 function hullCap(from, to, segments = 32, sweep = Math.PI * 2) {
   const geo = new THREE.SphereGeometry(HULL, segments, 8, 0, sweep, from, to - from), uv = geo.attributes.uv;
   for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * sweep / (Math.PI * 2), 1 - (from + (1 - uv.getY(i)) * (to - from)) / Math.PI);
   return geo;
 }
-// Fittings sample the dark equatorial band of the hull texture instead of paying for a second material.
-const trim = geo => { geo.attributes.uv.array.fill(.5); return geo; };
+// Fittings sample one texel of the hull texture instead of paying for a second material: the dark slit band, or a pale panel.
+const trim = (geo, u = .5, v = .5) => { const uv = geo.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, u, v); return geo; };
+const pale = geo => trim(geo, .625, .9);
 const onHull = (geo, lat, lon, r = HULL) => geo.translate(0, 0, r).rotateX(-lat * DEG2RAD).rotateY(lon * DEG2RAD);
-const PORTS = [[-38, 60], [-38, 180], [-38, 300], [44, 125], [44, 235]], MAST = new THREE.Vector3(0, HULL + .2, 0).applyAxisAngle(new THREE.Vector3(1, 0, 0), -.4);
-const droneGeo = mergeGeometries([hullCap(0, Math.PI / 2 - .06), hullCap(Math.PI / 2 + .06, Math.PI),
-  ...[onHull(new THREE.TorusGeometry(.085, .02, 6, 20), 18, 0), onHull(new THREE.CircleGeometry(.032, 12), 18, 0, HULL + .008),
-    ...PORTS.map(([lat, lon]) => onHull(new THREE.TorusGeometry(.045, .013, 6, 14), lat, lon)),
-    ...[0, 120, 240].map(lon => onHull(new THREE.BoxGeometry(.014, .11, .1), -58, lon, HULL + .02)),
-    new THREE.CylinderGeometry(.005, .011, .22, 5).translate(0, HULL + .09, 0).rotateX(-.4), new THREE.CylinderGeometry(.014, .02, .07, 6).translate(0, HULL + .02, 0).rotateX(-.4).rotateY(2.2),
-    new THREE.CylinderGeometry(.115, .075, .08, 16, 1, true).translate(0, -HULL, 0)].map(trim)]);
-const coreGeo = mergeGeometries([new THREE.SphereGeometry(HULL - .035, 20, 12), onHull(new THREE.CircleGeometry(.078, 16), 18, 0, HULL + .004),
-  ...PORTS.map(([lat, lon]) => onHull(new THREE.CircleGeometry(.04, 12), lat, lon, HULL + .003)),
-  new THREE.SphereGeometry(.016, 6, 4).translate(MAST.x, MAST.y, MAST.z), new THREE.CircleGeometry(.085, 16).rotateX(Math.PI / 2).translate(0, -HULL - .02, 0)]);
+const along = geo => geo.rotateX(Math.PI / 2), slab = (x, y, z) => new THREE.BoxGeometry(x, y, z), rod = (top, bottom, length, sides = 6, open = false) => new THREE.CylinderGeometry(top, bottom, length, sides, 1, open);
+const QUADS = [45, 135, 225, 315], DISH = [48, 250], WHIP = [70, 140], LIDAR = [30, 38];
+const droneGeo = mergeGeometries([hullCap(0, Math.PI / 2 - .03), hullCap(Math.PI / 2 + .03, Math.PI), ...[
+  along(new THREE.TorusGeometry(RING, .011, 4, 32)).translate(0, -.07, 0),
+  ...QUADS.flatMap(lon => [slab(.012, .012, RING - HULL + .03).translate(0, -.07, (RING + HULL) / 2).rotateY((lon - 45) * DEG2RAD), slab(.012, .1, .012).translate(0, -.02, RING).rotateX(.5).rotateY((lon - 45) * DEG2RAD),
+    slab(.055, .045, .05).translate(0, -.07, RING + .01), rod(.017, .007, .03, 6, true).translate(0, -.033, RING + .01), rod(.007, .017, .03, 6, true).translate(0, -.107, RING + .01),
+    rod(.017, .007, .03, 6, true).rotateZ(-Math.PI / 2).translate(.042, -.07, RING + .01), rod(.017, .007, .03, 6, true).rotateZ(Math.PI / 2).translate(-.042, -.07, RING + .01)].map((geo, k) => k < 2 ? geo : geo.rotateY(lon * DEG2RAD))),
+  onHull(along(rod(.07, .085, .1, 12)), 12, 0, HULL + .02), onHull(new THREE.TorusGeometry(.058, .01, 4, 16), 12, 0, HULL + .072), onHull(along(rod(.03, .03, .05, 8)), 12, 0, HULL + .08),
+  onHull(slab(.08, .05, .07), ...LIDAR, HULL + .01), onHull(slab(.03, .02, .12), 34, 20, HULL - .01),
+  ...[0, 1, 2, 3, 4].map(i => onHull(slab(.17, .005, .075), 4 + i * 8, 180, HULL + .025)), onHull(slab(.02, .16, .03), 20, 180, HULL + .005),
+  new THREE.TorusGeometry(HULL + .006, .007, 4, 20, 1.5).rotateY(.9), new THREE.TorusGeometry(HULL + .006, .007, 4, 20, 1.1).rotateX(-.5).rotateY(3.4), new THREE.TorusGeometry(HULL + .006, .005, 4, 20, .9).rotateX(-2.3).rotateY(5),
+  onHull(along(rod(.008, .008, .1, 4)), ...DISH, HULL + .04), onHull(along(rod(.003, .006, .3, 4)), ...WHIP, HULL + .14),
+  new THREE.TorusGeometry(.03, .007, 4, 8).translate(0, HULL + .018, 0),
+  rod(.11, .06, .1, 16, true).translate(0, -HULL - .015, 0), along(new THREE.TorusGeometry(.105, .012, 4, 16)).translate(0, -HULL + .03, 0),
+  ...[0, 120, 240].map(lon => rod(.006, .006, .12, 4).translate(0, -HULL + .01, .13).rotateX(-.35).rotateY(lon * DEG2RAD))].map(geo => trim(geo)),
+  pale(onHull(new THREE.SphereGeometry(.09, 12, 4, 0, Math.PI * 2, 0, .75).rotateX(-Math.PI / 2), ...DISH, HULL + .18))]);
+// Everything that emits: the slit, the turret aperture, three status LEDs and the plasma deep in the bell.
+const led = (lat, lon, r) => onHull(new THREE.SphereGeometry(.009, 6, 4), lat, lon, r);
+const coreGeo = mergeGeometries([new THREE.SphereGeometry(HULL - .03, 20, 12), onHull(new THREE.CircleGeometry(.014, 10), 12, 0, HULL + .106),
+  onHull(new THREE.CircleGeometry(.011, 8), ...LIDAR, HULL + .046), led(...DISH, HULL + .14), led(...WHIP, HULL + .29),
+  new THREE.CircleGeometry(.04, 12).rotateX(Math.PI / 2).translate(0, -HULL - .02, 0)]);
 // A hit breaks the hull into its eight octants.
-const DIAGONAL = new THREE.Vector3(-1, 1, 1).normalize(), plateGeo = hullCap(0, Math.PI / 2, 6, Math.PI / 2).translate(.19, -.19, -.19);
-const CORNERS = [-1, 1].flatMap(x => [-1, 1].flatMap(y => [-1, 1].map(z => new THREE.Vector3(x, y, z).multiplyScalar(.19))));
+const DIAGONAL = new THREE.Vector3(-1, 1, 1).normalize(), plateGeo = hullCap(0, Math.PI / 2, 6, Math.PI / 2).translate(.17, -.17, -.17);
+const CORNERS = [-1, 1].flatMap(x => [-1, 1].flatMap(y => [-1, 1].map(z => new THREE.Vector3(x, y, z).multiplyScalar(.17))));
+// Where one opposed pair of RCS quads sits, in drone space.
+const QUAD = new THREE.Vector3(RING + .01, -.07, 0).applyAxisAngle(THREE.Object3D.DEFAULT_UP, -Math.PI / 4);
 const underglow = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
   map: radial(128, [[0, 'rgba(255,255,255,.5)'], [.55, 'rgba(255,255,255,.12)'], [.8, 'rgba(255,255,255,.45)'], [1, 'rgba(255,255,255,0)']]) }), 12);
 underglow.frustumCulled = false; underglow.position.y = .03; scene.add(underglow);
 let cubes = [];
-const heading = beat => Math.sin(beat * 91.7) * .8;
+const heading = beat => Math.sin(beat * 91.7) * 1.1;
 function buildCubes(layout) {
   cubes.forEach(c => { carousel.remove(c); c.children[0].material.dispose(); });
   carousel.rotation.y = 0;
@@ -1815,14 +1848,19 @@ renderer.setAnimationLoop(ms => {
   const t = ms / 1000;
   cubes.forEach((c, i) => {
     const u = c.userData, m = c === missCube ? missGlow : 0, back = smooth(u.gone += dt, 1.6, 2);
-    u.jolt += dt; c.position.copy(u.home).addScaledVector(u.push, .06 * Math.exp(-u.jolt * 8) * Math.cos(u.jolt * 25)).y += .04 * Math.sin(t * 1.4 + i * 1.9);
-    // Hover, drift, and every few seconds a quick snap of the eye to a new heading, like a probe scanning.
-    const scan = t * .3 + i * .37, beat = Math.floor(scan);
-    c.rotation.set(.1 * Math.sin(t * .8 + i), t * .15 + i + heading(beat + i - 1) + (heading(beat + i) - heading(beat + i - 1)) * smooth(scan - beat, 0, .08), .08 * Math.sin(t * .63 + i * 2));
-    c.children[0].material.color.setRGB(1, .46 * (1 - m) + 1 - back, .06 * (1 - m) + 1 - back).multiplyScalar(u.jolt < .35 && Math.sin(u.jolt * 90) > 0 ? .25 : .85 + .15 * Math.sin(t * 2.3 + i));
+    u.jolt += dt; c.position.copy(u.home).addScaledVector(u.push, .06 * Math.exp(-u.jolt * 8) * Math.cos(u.jolt * 25)).y += .012 * Math.sin(t * .5 + i * 1.9);
+    // Station keeping: the attitude holds, then slews at a steady rate to the next heading and settles. A pair of RCS quads fires to start the turn and again to stop it.
+    const scan = t / 3.8 + i * .37, beat = Math.floor(scan), slew = (scan - beat) / .32, from = heading(beat + i - 1), turn = heading(beat + i) - from, step = beat * 2 + (slew >= 1);
+    c.rotation.set(.012 * Math.sin(t * .4 + i), i * 2.4 + from + turn * (Math.min(slew, 1) + (slew > 1 ? .05 * Math.exp(4 - slew * 4) * Math.sin(slew * 9 - 9) : 0)), .012 * Math.sin(t * .33 + i * 2));
+    if (step !== u.step) {
+      u.step = step;
+      if (c.visible) [1, -1].forEach(side => emit(c.localToWorld(w.copy(QUAD).multiplyScalar(side)), { color: 0xdfe8f4, size: .05, life: .35, grow: 6, opacity: .3,
+        push: dir.set(QUAD.z, 0, -QUAD.x).multiplyScalar(side * Math.sign(turn) * (slew < 1 ? 4 : -4)).transformDirection(c.matrixWorld).multiplyScalar(1.4) }));
+    }
+    c.children[0].material.color.setRGB(.55 + .45 * m + 1 - back, .8 - .7 * m + 1 - back, 1 - .92 * m + 1 - back).multiplyScalar(u.jolt < .35 && Math.sin(u.jolt * 90) > 0 ? .25 : 1);
     c.visible = back > 0; c.scale.setScalar(back * (1 + .25 * Math.sin(back * Math.PI)));
     c.getWorldPosition(w); underglow.setMatrixAt(i, matrix.makeScale(1.1 + w.y * .3, 1, 1.1 + w.y * .3).setPosition(w.x, 0, w.z));
-    underglow.setColorAt(i, tint.setRGB(1 + m * 2, .46 * (1 - m), .06 * (1 - m)).multiplyScalar(.4 * back / (1 + w.y)));
+    underglow.setColorAt(i, tint.setRGB(.55 + m * 2, .8 * (1 - m), 1 - m).multiplyScalar(.22 * back / (1 + w.y)));
   });
   underglow.count = cubes.length; underglow.instanceMatrix.needsUpdate = underglow.instanceColor.needsUpdate = true;
   panel.visible = renderer.xr.isPresenting; clockFace.visible = panel.visible && !finished;
