@@ -488,81 +488,96 @@ function filter(ctx, dest, { type = 'lowpass', f, to, t = 0, glide, q = 1 }) {
   fl.connect(dest); return fl;
 }
 
-function fmBell(ctx, dest, { f, t = 0, ratio = 3.5, index = 3, peak = .3, decay = 1.2 }) {
-  const mod = new OscillatorNode(ctx, { frequency: f * ratio }), depth = new GainNode(ctx), car = new OscillatorNode(ctx, { frequency: f });
-  depth.gain.setValueAtTime(f * index, t); depth.gain.exponentialRampToValueAtTime(f * .02, t + decay * .6);
-  mod.connect(depth); depth.connect(car.frequency); car.connect(envGain(ctx, dest, t, peak, .003, decay));
-  [mod, car].forEach(o => { o.start(t); o.stop(t + decay + .05); });
+// Signal times a carrier: clangorous, non-harmonic sidebands.
+function ringMod(ctx, dest, f) {
+  const g = new GainNode(ctx, { gain: 0 }), o = new OscillatorNode(ctx, { frequency: f });
+  o.connect(g.gain); o.start(); g.connect(dest); return g;
+}
+
+// Short feedback delay: metallic tube resonance; sweeping the delay gives a flanger.
+// A delay inside a feedback loop cannot go below one render quantum (128 frames, ~2.7 ms).
+function comb(ctx, dest, { delay, to, glide = 1, feedback = .8 }) {
+  const input = new GainNode(ctx), d = new DelayNode(ctx, { delayTime: delay, maxDelayTime: .05 }), fb = new GainNode(ctx, { gain: feedback });
+  if (to) d.delayTime.exponentialRampToValueAtTime(to, glide);
+  input.connect(d); d.connect(fb); fb.connect(d); d.connect(dest); input.connect(dest);
+  return input;
+}
+
+function crush(ctx, dest, bits) {
+  const steps = 2 ** (bits - 1), curve = new Float32Array(4096);
+  for (let i = 0; i < 4096; i++) curve[i] = Math.round((i / 4095 * 2 - 1) * steps) / steps;
+  const w = new WaveShaperNode(ctx, { curve }); w.connect(dest); return w;
 }
 
 const SOUNDS = {
-  // Energy rifle: click, resonant zap, FM punch, sub kick, decaying hiss, then the action cycling and the cell recharging.
+  // Railgun: crushed electric crack, ringing rail tube, ring-modulated discharge, sub kick, tail, then servo and capacitor.
   shot(ctx, o) {
-    const bus = shaper(ctx, o, 1.8);
-    hiss(ctx, bus, { peak: .9, decay: .012, type: 'highpass', f: 3500 });
-    [-.5, .5].forEach((p, i) => osc(ctx, filter(ctx, pan(ctx, bus, p), { f: 7000, to: 450, glide: .14, q: 7 }),
-      { type: 'sawtooth', f: rand(2200, 2800) * (1 + i * .025), to: 110, glide: .12, peak: .32, decay: .17 }));
-    const car = new OscillatorNode(ctx, { frequency: rand(150, 175) }), mod = new OscillatorNode(ctx, { frequency: 470 }), depth = new GainNode(ctx);
-    depth.gain.setValueAtTime(1100, 0); depth.gain.exponentialRampToValueAtTime(5, .14);
-    mod.connect(depth); depth.connect(car.frequency); car.connect(envGain(ctx, bus, 0, .45, .002, .2)); [car, mod].forEach(n => { n.start(); n.stop(.3); });
-    osc(ctx, bus, { f: 100, to: 36, glide: .22, peak: .9, decay: .32 });
-    hiss(ctx, bus, { channels: 2, type: 'lowpass', f: 9000, to: 350, glide: .45, peak: .3, decay: .55 });
-    [.2, .29].forEach(t => {
-      hiss(ctx, o, { t, type: 'bandpass', f: rand(3800, 4600), q: 6, peak: .35, decay: .025 });
-      osc(ctx, o, { t, f: rand(2700, 3100), peak: .06, decay: .05 });
-    });
-    osc(ctx, pan(ctx, o, .3), { t: .32, f: 650, to: 2900, glide: .5, peak: .05, attack: .18, decay: .4 });
+    const bus = shaper(ctx, o, 2);
+    hiss(ctx, bus, { peak: 1, decay: .008, type: 'highpass', f: 4000 });
+    hiss(ctx, crush(ctx, bus, 4), { type: 'bandpass', f: 2600, q: .8, peak: .6, decay: .05 });
+    [-.6, .6].forEach(p => hiss(ctx, comb(ctx, pan(ctx, bus, p), { delay: 1 / rand(190, 300), feedback: .88 }), { type: 'bandpass', f: 1400, q: .6, peak: .35, decay: .28 }));
+    osc(ctx, ringMod(ctx, bus, rand(1050, 1250)), { type: 'sawtooth', f: 1900, to: 260, glide: .09, peak: .3, decay: .11 });
+    osc(ctx, shaper(ctx, bus, 2.5), { f: 72, to: 30, glide: .25, peak: 1, decay: .42 });
+    hiss(ctx, bus, { channels: 2, type: 'lowpass', f: 6000, to: 180, glide: .6, peak: .25, decay: .7 });
+    [.22, .31].forEach(t => hiss(ctx, o, { t, type: 'bandpass', f: rand(3800, 4600), q: 8, peak: .3, decay: .02 }));
+    osc(ctx, filter(ctx, o, { f: 700 }), { type: 'sawtooth', t: .24, f: 118, to: 150, glide: .15, peak: .07, attack: .02, decay: .16 });
+    osc(ctx, pan(ctx, o, .3), { t: .36, f: 900, to: 4200, glide: .6, peak: .025, attack: .3, decay: .35 });
   },
-  // Metal armour ringing, a distorted crunch, then the core powering down with sparks.
+  // Clangorous ring-modulated armour, crushed crunch, shield collapsing in a falling flanger, sparks, sub.
   hitImpact(ctx, o) {
-    hiss(ctx, o, { type: 'bandpass', f: 5000, q: 1, peak: .8, decay: .012 });
-    hiss(ctx, shaper(ctx, o, 8), { type: 'lowpass', f: 3200, peak: .45, decay: .09 });
-    const base = rand(410, 480);
-    [1, 2.41, 3.93, 5.43, 6.97, 8.55].forEach((m, i) => osc(ctx, o, { f: base * m, peak: .22 / (1 + i * .5), decay: 1.2 / (1 + i * .35) }));
-    osc(ctx, filter(ctx, o, { f: 2600, to: 180, glide: .8, q: 6 }), { type: 'sawtooth', t: .05, f: 900, to: 42, glide: .75, peak: .2, decay: .85 });
-    crackle(ctx, o, { t: .04, dur: .7, rate: 70, peak: .9, f: 3600 });
+    hiss(ctx, o, { type: 'bandpass', f: 5000, q: 1, peak: .8, decay: .01 });
+    hiss(ctx, crush(ctx, o, 3), { type: 'lowpass', f: 4000, peak: .4, decay: .1 });
+    const base = rand(280, 330), metal = ringMod(ctx, o, rand(70, 95));
+    [1, 1.59, 2.14, 2.95, 3.61, 4.83].forEach((m, i) => osc(ctx, metal, { f: base * m, peak: .5 / (1 + i * .4), decay: 1.3 / (1 + i * .3) }));
+    const flange = comb(ctx, o, { delay: .003, to: .012, glide: 1, feedback: .85 });
+    osc(ctx, flange, { type: 'sawtooth', t: .04, f: 700, to: 38, glide: .9, peak: .18, decay: 1 });
+    hiss(ctx, flange, { t: .04, type: 'lowpass', f: 5000, to: 300, glide: .9, peak: .2, decay: 1 });
+    crackle(ctx, o, { t: .03, dur: .8, rate: 90, peak: .8, f: 4500 });
+    osc(ctx, o, { f: 55, to: 28, glide: .4, peak: .6, decay: .45 });
   },
   ground(ctx, o) {
     osc(ctx, shaper(ctx, o, 3), { f: 75, to: 38, glide: .16, peak: .8, decay: .28 });
     hiss(ctx, o, { type: 'lowpass', f: 1100, to: 250, peak: .55, decay: .22 });
     crackle(ctx, o, { t: .02, dur: .8, rate: 45, peak: 1.4, f: 2800, q: 1.2 });
   },
+  // Low crushed buzz in three gated pulses, like a system rejecting the input.
   denied(ctx, o) {
-    const lp = filter(ctx, shaper(ctx, o, 2.5), { f: 1500 });
-    [[330, 0], [247, .11]].forEach(([f, t]) => [-12, 12].forEach(d => osc(ctx, lp, { type: 'square', f, detune: d, t, peak: .14, decay: .13 })));
-    osc(ctx, o, { t: .11, f: 90, to: 55, glide: .12, peak: .35, decay: .18 });
+    const buzz = filter(ctx, crush(ctx, o, 4), { f: 900 });
+    [0, .07, .14].forEach(t => [55, 58.5].forEach(f => osc(ctx, buzz, { type: 'sawtooth', f, t, peak: .3, attack: .003, decay: .05 })));
+    hiss(ctx, o, { type: 'lowpass', f: 2200, to: 180, peak: .15, decay: .28 });
   },
-  // Played from where the target really was after a miss, so each miss teaches its direction.
+  // Sonar ping from where the target really was, so each miss teaches its direction.
   reveal(ctx, o) {
-    hiss(ctx, o, { type: 'bandpass', f: 6500, q: 1.5, peak: .4, decay: .015 });
-    fmBell(ctx, o, { f: 988, ratio: 2, index: 2, peak: .3, decay: .35 });
-    fmBell(ctx, o, { t: .09, f: 1319, ratio: 2, index: 2, peak: .3, decay: .6 });
+    hiss(ctx, o, { type: 'bandpass', f: 6500, q: 1.5, peak: .4, decay: .012 });
+    osc(ctx, comb(ctx, o, { delay: .0061, feedback: .55 }), { f: 1680, to: 1520, glide: .35, peak: .45, decay: .6 });
   },
+  // Riser into a distorted low brass hit with a metallic slam.
   levelUp(ctx, o) {
-    osc(ctx, o, { f: 70, to: 34, glide: .3, peak: .7, decay: .5 });
-    const pad = filter(ctx, o, { f: 400, to: 3200, glide: 1.2, q: 2 });
-    [262, 330, 392, 523].forEach(f => [-9, 9].forEach(d => osc(ctx, pan(ctx, pad, d / 12), { type: 'sawtooth', f, detune: d, peak: .045, attack: .4, decay: 1.8 })));
-    [784, 988, 1175, 1568].forEach((f, i) => fmBell(ctx, pan(ctx, o, i % 2 ? .5 : -.5), { t: .12 + i * .13, f, peak: .2, decay: 1.4 }));
+    hiss(ctx, o, { channels: 2, type: 'bandpass', f: 250, to: 6000, glide: .8, q: 1.5, peak: .3, attack: .75, decay: .12 });
+    braam(ctx, o, .85, [55, 82.4, 110, 130.8], 1.9);
   },
   win(ctx, o) {
-    osc(ctx, o, { f: 60, to: 30, glide: .4, peak: .8, decay: .7 });
-    const pad = filter(ctx, o, { f: 300, to: 4000, glide: 2, q: 2 });
-    [[262, 330, 392, 494], [349, 440, 523, 659]].forEach((chord, k) => chord.forEach(f => [-10, 10].forEach(d =>
-      osc(ctx, pan(ctx, pad, d / 12), { type: 'sawtooth', t: k * 1.1, f, detune: d, peak: .04, attack: .5, decay: k ? 2.6 : 1.2 }))));
-    [523, 659, 784, 988, 1047, 1319, 1568].forEach((f, i) => fmBell(ctx, pan(ctx, o, Math.sin(i * 1.7) * .6), { t: .1 + i * .12, f, peak: .18, decay: 1.6 }));
-    [2093, 2637, 3136].forEach((f, i) => fmBell(ctx, pan(ctx, o, i - 1), { t: 1.2 + i * .05, f, ratio: 1.41, index: 1.5, peak: .08, decay: 2.2 }));
+    hiss(ctx, o, { channels: 2, type: 'bandpass', f: 200, to: 7000, glide: .8, q: 1.5, peak: .3, attack: .75, decay: .12 });
+    braam(ctx, o, .85, [55, 82.4, 110, 130.8], 1.2);
+    braam(ctx, o, 2.1, [73.4, 110, 146.8, 164.8], 2.6);
+    for (let i = 0; i < 14; i++) osc(ctx, pan(ctx, o, rand(-.9, .9)), { t: 2.1 + rand(0, .4), f: rand(2200, 6000), peak: .012, attack: .8, decay: 1.8 });
   },
 };
 
-// Reward chime: rises a step with every hit, with ping-pong echoes.
+function braam(ctx, o, t, chord, decay) {
+  osc(ctx, shaper(ctx, o, 2.5), { t, f: 50, to: 27, glide: .6, peak: 1, decay: decay * .7 });
+  const body = filter(ctx, shaper(ctx, o, 3), { f: 180, to: 1600, t, glide: .25, q: 3 });
+  chord.forEach(f => [-14, 14].forEach(d => osc(ctx, pan(ctx, body, d / 20), { type: 'sawtooth', t, f, detune: d, peak: .1, attack: .02, decay })));
+  hiss(ctx, comb(ctx, o, { delay: 1 / 310, feedback: .8 }), { t, type: 'bandpass', f: 3000, q: .7, peak: .4, decay: .35 });
+}
+
+// "Target neutralised": a burst of data blips and a filtered low swell that both get brighter with every hit.
 function reward(step) {
-  const scale = [659, 740, 880, 988, 1109, 1319, 1480];
   return (ctx, o) => {
-    [scale[step], scale[step + 2]].forEach((f, i) => {
-      fmBell(ctx, pan(ctx, o, i ? .35 : -.35), { t: .02 + i * .07, f, peak: .26, decay: 1.1 });
-      for (let n = 1; n <= 3; n++) fmBell(ctx, pan(ctx, o, n % 2 ? .8 : -.8), { t: .02 + i * .07 + n * .17, f, peak: .26 * Math.pow(.45, n), decay: .7 });
-    });
-    osc(ctx, filter(ctx, o, { f: 2400 }), { type: 'square', f: 1760, t: 0, peak: .04, decay: .05 });
+    const data = filter(ctx, ringMod(ctx, o, 730), { f: 7000 });
+    for (let i = 0; i < 4 + step * 2; i++) osc(ctx, pan(ctx, data, i % 2 ? .7 : -.7), { type: 'square', t: i * .028, f: rand(1400, 3800), peak: .12, decay: .02 });
+    const swell = filter(ctx, o, { f: 250, to: 1400 + step * 700, glide: .25, q: 4 });
+    [110, 164.8].forEach(f => [-8, 8].forEach(d => osc(ctx, pan(ctx, swell, d / 10), { type: 'sawtooth', f: f * 2 ** (step / 12), detune: d, peak: .07, attack: .08, decay: .7 })));
   };
 }
 
@@ -582,8 +597,8 @@ const bank = {};
 (async () => {
   [bank.shot, bank.hitImpact, bank.ground, bank.denied, bank.reveal, bank.levelUp, bank.win, bank.reward] = await Promise.all([
     variants(4, 1.1, 2, SOUNDS.shot), variants(3, 1.6, 1, SOUNDS.hitImpact), variants(3, 1, 1, SOUNDS.ground),
-    variants(1, .5, 2, SOUNDS.denied), variants(1, .8, 1, SOUNDS.reveal), variants(1, 2.6, 2, SOUNDS.levelUp), variants(1, 4.2, 2, SOUNDS.win),
-    Promise.all([0, 1, 2, 3, 4].map(s => render(1.4, 2, reward(s)))),
+    variants(1, .5, 2, SOUNDS.denied), variants(1, .8, 1, SOUNDS.reveal), variants(1, 3, 2, SOUNDS.levelUp), variants(1, 5, 2, SOUNDS.win),
+    Promise.all([0, 1, 2, 3, 4].map(s => render(1, 2, reward(s)))),
   ]);
 })();
 
@@ -609,8 +624,8 @@ const sfx = {
     const g = new GainNode(ac, { gain: 1 }); out(g, .3);
     noiseBurst(.25, .12, g, { filter: 'lowpass', freq: closing ? 1800 : 300, sweepTo: closing ? 300 : 1800 });
   },
-  levelUp() { play(bank.levelUp, { gain: .7, wet: .4, delay: .5 }); },
-  win() { play(bank.win, { gain: .75, wet: .5, delay: .5 }); },
+  levelUp() { play(bank.levelUp, { gain: .7, wet: .4, delay: .3 }); },
+  win() { play(bank.win, { gain: .75, wet: .5, delay: .3 }); },
 };
 
 // ---------- Game ----------
