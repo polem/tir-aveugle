@@ -134,7 +134,7 @@ function ring(count, radii, heights) {
   });
 }
 
-// pitchCue: the beacon note gets higher for high targets and lower for low ones (HRTF elevation cues are weak).
+// pitchCue: the target's beat is pitched higher for high targets and lower for low ones (HRTF elevation cues are weak).
 // spin: rad/s the cube ring turns around the player. decoy: a second cube plays a similar sound.
 const LEVELS = [
   { name: 'Horizon', hint: 'Tout est à hauteur de tête', tol: 21, layout: ring(8, [5], [1.6]) },
@@ -142,7 +142,7 @@ const LEVELS = [
   { name: 'Sans filet', hint: 'Les hauteurs, sans la note pour aider', tol: 18, layout: ring(8, [3.5], MIXED_HEIGHTS) },
   { name: 'Profondeur', hint: 'Proches ou lointains : écoutez le volume', tol: 16, layout: ring(10, [2.5, 6.5], [1.6, 1, 2.2]) },
   { name: 'Carrousel', hint: 'Les cubes tournent autour de vous', tol: 18, spin: .25, layout: ring(8, [4.5], [1.6]) },
-  { name: 'Leurre', hint: 'Un faux cube claque à contretemps', tol: 18, decoy: true, layout: ring(8, [4], [1.6]) },
+  { name: 'Leurre', hint: 'Un faux cube joue la cymbale à contretemps', tol: 18, decoy: true, layout: ring(8, [4], [1.6]) },
   { name: 'Final', hint: 'Tout à la fois', tol: 15, spin: .15, decoy: true, layout: ring(12, [3, 5.5], MIXED_HEIGHTS) },
 ];
 const HITS_PER_LEVEL = 5;
@@ -415,13 +415,10 @@ function initAudio() {
 }
 
 const sources = {};
-function beaconNote() {
-  if (!LEVELS[level].pitchCue) return 700;
+function beatRate() {
+  if (!LEVELS[level].pitchCue) return 1;
   const y = targetPosition().y;
-  return y > 2 ? 1400 : y < 1 ? 350 : 700;
-}
-function beaconSound(dest, note, t) {
-  const s = new AudioBufferSourceNode(ac, { buffer: bank.beacon[note] }); s.connect(dest); s.start(t);
+  return y > 2 ? 1.35 : y < 1 ? .75 : 1;
 }
 
 // ---------- Music: dark industrial techno, slow dissonant pads over a driven bassline, rumbling kick, metal hits.
@@ -470,8 +467,8 @@ function bassNote(f, t, length) {
   cutoff.setValueAtTime(900, t); cutoff.setTargetAtTime(150, t, length * .3);
 }
 
-function trigger(buffer, dest, t, gain = 1) {
-  const s = new AudioBufferSourceNode(ac, { buffer }), g = new GainNode(ac, { gain }); s.connect(g); g.connect(dest); s.start(t);
+function trigger(buffer, dest, t, gain = 1, playbackRate = 1) {
+  const s = new AudioBufferSourceNode(ac, { buffer, playbackRate }), g = new GainNode(ac, { gain }); s.connect(g); g.connect(dest); s.start(t);
 }
 
 // Lookahead scheduler: steps are sixteenth notes, queued a little ahead so timer jitter never reaches the beat.
@@ -491,14 +488,14 @@ function playStep(i, t, sixteenth) {
   if (beat === 0) {
     trigger(bank.kick, music.kick, t); trigger(bank.kick, music.rumble, t);
     music.pump.gain.setValueAtTime(.4, t); music.pump.gain.linearRampToValueAtTime(1, t + sixteenth * 3);
-    if (!finished) { trigger(bank.kick, sources.target, t, .8); beaconSound(sources.target, beaconNote(), t); }
+    if (!finished) trigger(bank.kick, sources.target, t, .8, beatRate());
   }
   if (bar in BASS) bassNote(hz(ROOTS[chord] + BASS[bar][0]), t, BASS[bar][1] * sixteenth);
   if (beat === 2) {
     trigger(bank.ride, music.ride, t);
-    if (!finished && LEVELS[level].decoy) trigger(bank.clap, sources.decoy, t, .7);
+    if (!finished && LEVELS[level].decoy) trigger(bank.ride, sources.decoy, t, .8);
   }
-  if (beat) trigger(bank.hat, music.hats, t, HAT_ACCENT[beat]);
+  if (beat) { trigger(bank.hat, music.hats, t, HAT_ACCENT[beat]); if (!finished) trigger(bank.hat, sources.target, t, HAT_ACCENT[beat], beatRate()); }
   if (METAL.includes(bar)) trigger(bank.clang, music.metal, t);
 }
 
@@ -576,11 +573,6 @@ const SOUNDS = {
     osc(ctx, drive, { f: 240, to: 50, glide: .05, peak: 1, attack: .001, decay: .55 });
     osc(ctx, filter(ctx, o, { f: 4000 }), { type: 'square', f: 900, peak: .25, attack: .0005, decay: .006 });
     hiss(ctx, o, { type: 'highpass', f: 3000, peak: .3, decay: .008 });
-  },
-  // 909-style clap: a few smeared bursts and a short room tail.
-  clap(ctx, o) {
-    [0, .009, .019, .03].forEach(t => hiss(ctx, o, { t, type: 'bandpass', f: 1100, q: 1.4, peak: .8, decay: .01 }));
-    hiss(ctx, o, { t: .035, type: 'bandpass', f: 1000, q: 1, peak: .55, decay: .18 });
   },
   hat: metal(.04), ride: metal(.5, 1.25),
   // Industrial hit: struck sheet metal, ring-modulated and resonating in a short tube, bit-crushed.
@@ -672,16 +664,6 @@ function reward(step) {
   };
 }
 
-// Transponder ping: a broadband click to localise, the note for the pitch cue, ring-modulated sidebands and a digital chirp.
-function beacon(note) {
-  return (ctx, o) => {
-    hiss(ctx, o, { type: 'bandpass', f: 4000, q: .6, peak: .8, decay: .03 });
-    osc(ctx, ringMod(ctx, o, note * 1.414), { f: note, peak: .5, decay: .13 });
-    osc(ctx, o, { f: note, peak: .25, decay: .16 });
-    osc(ctx, filter(ctx, o, { f: 5000 }), { type: 'square', f: note * 2, to: note * 2.2, glide: .03, peak: .06, decay: .03 });
-  };
-}
-
 // Inside the suit: life-support hum, a soft steady airflow, a far seismic rumble and sparse electronics.
 const AMBIENCE_LOOP = 14;
 function suitAmbience(ctx, o) {
@@ -726,8 +708,7 @@ const bankReady = (async () => {
     variants(1, .5, 2, SOUNDS.denied), variants(1, .8, 1, SOUNDS.reveal), variants(1, 3, 2, SOUNDS.levelUp), variants(1, 5, 2, SOUNDS.win),
     Promise.all([0, 1, 2, 3, 4].map(s => render(1, 2, reward(s)))),
   ]);
-  bank.beacon = Object.fromEntries(await Promise.all([350, 700, 1400].map(async n => [n, await render(.3, 1, beacon(n))])));
-  [bank.kick] = await variants(1, .7, 1, SOUNDS.kick); [bank.hat] = await variants(1, .2, 1, SOUNDS.hat); [bank.ride] = await variants(1, .8, 1, SOUNDS.ride); [bank.clang] = await variants(1, .6, 1, SOUNDS.clang); [bank.clap] = await variants(1, .3, 1, SOUNDS.clap);
+  [bank.kick] = await variants(1, .7, 1, SOUNDS.kick); [bank.hat] = await variants(1, .2, 1, SOUNDS.hat); [bank.ride] = await variants(1, .8, 1, SOUNDS.ride); [bank.clang] = await variants(1, .6, 1, SOUNDS.clang);
   bank.ambience = seamless(await render(AMBIENCE_LOOP + 2, 2, suitAmbience), AMBIENCE_LOOP, 2);
 })();
 
@@ -1031,7 +1012,7 @@ function shoot(obj) {
 }
 
 // ---------- Input ----------
-let eyesKey = false, eyesWereClosed = false, veilAmount = 0, stickHeld = false;
+let eyesKey = false, eyesWereClosed = false, veilAmount = 0, focus = 0, stickHeld = false;
 const hands = [0, 1].map(i => {
   const c = renderer.xr.getController(i); scene.add(c);
   c.userData.weapon = makeWeapon(); c.userData.weapon.group.scale.setScalar(.6); c.add(c.userData.weapon.group);
@@ -1133,7 +1114,10 @@ renderer.setAnimationLoop(ms => {
   if (spin) carousel.rotation.y += dt * spin;
   if (!finished) { const s = Math.floor((performance.now() - levelStart) / 1000); if (s !== seconds) { seconds = s; tick(); } }
   if (ac) {
-    setPannerPosition(sources.target, targetPosition());
+    // Closing the eyes pulls the beat out of the mix: it leaves the middle of the head and glides to the target.
+    focus = closed ? Math.min(focus + dt * 2, 1) : 0;
+    cam.getWorldDirection(forward); up.set(0, 1, 0).applyQuaternion(q);
+    setPannerPosition(sources.target, w.copy(forward).multiplyScalar(.3).add(head).lerp(targetPosition(), smooth(focus, 0, 1)));
     setPannerPosition(sources.decoy, cubes[decoy].getWorldPosition(w));
     beaconBus.gain.setTargetAtTime(closed && !finished ? 1 : 0, ac.currentTime, .05);
     ambience.gain.setTargetAtTime(closed ? .03 : musicOn ? .05 : .12, ac.currentTime, .3);
@@ -1142,7 +1126,6 @@ renderer.setAnimationLoop(ms => {
       music.lowpass.frequency.setTargetAtTime(closed ? 280 : 16000, ac.currentTime, closed ? .06 : .35);
       music.kick.gain.setTargetAtTime(musicOn && !closed ? .7 : 0, ac.currentTime, .05);
     }
-    cam.getWorldDirection(forward); up.set(0, 1, 0).applyQuaternion(q);
     const l = ac.listener;
     if (l.positionX) {
       [l.positionX.value, l.positionY.value, l.positionZ.value] = head.toArray();
