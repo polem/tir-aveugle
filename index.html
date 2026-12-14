@@ -60,6 +60,9 @@ ol em{font-style:normal;font-size:.82rem;line-height:1.25;text-align:right;font-
 .tally{text-align:right;font-variant-numeric:tabular-nums}
 #time{display:block;font-size:1.9rem;font-weight:200;line-height:1.1}
 #state span,#quit,#music,#gyro{padding:.3em .8em;background:rgba(0,0,0,.55);border-radius:4px}
+#energy{position:absolute;left:50%;bottom:calc(64px + env(safe-area-inset-bottom));width:180px;height:4px;margin-left:-90px;background:rgba(255,255,255,.15);border-radius:2px;overflow:hidden}
+#energy i{display:block;height:100%;background:var(--sound);transition:background .2s}
+#energy.low i{background:var(--miss)}
 #state{position:absolute;left:0;right:0;bottom:calc(26px + env(safe-area-inset-bottom));margin:0;text-align:center}
 kbd{font:inherit;padding:.1em .55em;border:1px solid;border-radius:4px}
 #toast{position:absolute;left:0;right:0;top:58%;text-align:center;font-size:1.5rem;font-weight:700;color:var(--amber);opacity:0}
@@ -119,6 +122,7 @@ td:last-child{width:5em;font-size:.82rem;color:var(--amber)}
 <div class="tally"><span id="time"></span><span id="shots"></span></div>
 </header>
 <div id="toast"></div>
+<div id="energy" hidden><i></i></div>
 <p id="state"><span class="open"><kbd>Espace</kbd> maintenu pour fermer les yeux</span><span class="shut">Yeux fermés, vous écoutez</span></p>
 <button id="eyes">Fermer les yeux</button>
 <button id="gyro"></button>
@@ -149,15 +153,16 @@ function ring(count, radii, heights) {
 }
 
 // pitchCue: the target's beat is pitched higher for high targets and lower for low ones (HRTF elevation cues are weak).
-// spin: rad/s the cube ring turns around the player. decoy: a second cube plays a similar sound.
+// drift: the target slides along its ring while listened to. sonar: the target is silent, only the echo of a sonar ping
+// locates it. strip: each hit removes a layer of the track. spin: rad/s the cube ring turns around the player. decoy: a second cube plays a similar sound.
 const LEVELS = [
   { name: 'Horizon', hint: 'Tout est à hauteur de tête', tol: 21, layout: ring(8, [5], [1.6]) },
   { name: 'Hauteurs', hint: 'En haut, au milieu, en bas. Aigu = en haut', tol: 18, pitchCue: true, layout: ring(8, [3.5], MIXED_HEIGHTS) },
-  { name: 'Sans filet', hint: 'Les hauteurs, sans la note pour aider', tol: 18, layout: ring(8, [3.5], MIXED_HEIGHTS) },
-  { name: 'Profondeur', hint: 'Proches ou lointains : écoutez le volume', tol: 16, layout: ring(10, [2.5, 6.5], [1.6, 1, 2.2]) },
+  { name: 'Fuyante', hint: 'La cible se déplace pendant que vous écoutez', tol: 18, drift: true, layout: ring(8, [3.5], MIXED_HEIGHTS) },
+  { name: 'Sonar', hint: 'Aucun drone ne joue : écoutez l’écho de votre sonar', tol: 16, sonar: true, layout: ring(10, [2.5, 6.5], [1.6, 1, 2.2]) },
   { name: 'Carrousel', hint: 'Les drones tournent autour de vous', tol: 18, spin: .25, layout: ring(8, [4.5], [1.6]) },
   { name: 'Leurre', hint: 'Un faux drone joue la cymbale à contretemps', tol: 18, decoy: true, layout: ring(8, [4], [1.6]) },
-  { name: 'Final', hint: 'Tout à la fois', tol: 15, spin: .15, decoy: true, layout: ring(12, [3, 5.5], MIXED_HEIGHTS) },
+  { name: 'Déconstruction', hint: 'Chaque drone touché retire une couche du morceau', tol: 15, strip: true, spin: .15, decoy: true, layout: ring(12, [3, 5.5], MIXED_HEIGHTS) },
 ];
 const HITS_PER_LEVEL = 5;
 
@@ -204,9 +209,9 @@ const tirs = n => n + (n > 1 ? ' tirs' : ' tir');
 // Difficulty: how far the track steps aside while listening, how loud the target is, how forgiving the aim is,
 // and how strongly the target's sound brightens as you face it (hot-cold). Difficile is the original game.
 const DIFFICULTIES = {
-  easy: { name: 'Facile', hint: 'repère chaud-froid', music: .04, beacon: 1.6, tol: 1.6, cue: 1, eighths: true },
-  normal: { name: 'Normal', hint: 'repère léger', music: .15, beacon: 1.25, tol: 1.25, cue: .5 },
-  hard: { name: 'Difficile', hint: "à l'oreille seule", music: .3, beacon: 1, tol: 1, cue: 0 },
+  easy: { name: 'Facile', hint: 'repère chaud-froid', music: .04, beacon: 1.6, tol: 1.6, cue: 1, eighths: true, listen: Infinity },
+  normal: { name: 'Normal', hint: 'repère léger', music: .15, beacon: 1.25, tol: 1.25, cue: .5, listen: 10 },
+  hard: { name: 'Difficile', hint: "à l'oreille seule", music: .3, beacon: 1, tol: 1, cue: 0, listen: 6 },
 };
 let difficulty = localStorage.getItem('tir-aveugle.difficulty') ?? 'normal';
 const settings = () => DIFFICULTIES[difficulty];
@@ -739,7 +744,7 @@ function announce(over, title, sub) {
 }
 
 // ---------- Audio ----------
-let ac, master, reverbSend, beaconBus, aimFilter, ambience, music;
+let ac, master, reverbSend, beaconBus, aimFilter, occlusion, ambience, music;
 let musicOn = localStorage.getItem('tir-aveugle.music') !== '0';
 
 function noiseBuffer(ctx, seconds, channels = 1, shape = () => 1) {
@@ -778,7 +783,8 @@ function initAudio() {
   aimFilter = new BiquadFilterNode(ac, { frequency: 20000, Q: .7 });
 
   ambience = new GainNode(ac, { gain: 0 }); ambience.connect(master);
-  sources.target = spatial(); sources.target.connect(aimFilter); aimFilter.connect(beaconBus);
+  occlusion = new BiquadFilterNode(ac, { frequency: 20000, Q: .5 });
+  sources.target = spatial(); sources.target.connect(aimFilter); aimFilter.connect(occlusion); occlusion.connect(beaconBus);
   sources.decoy = spatial(); sources.decoy.connect(beaconBus);
   bankReady.then(() => {
     const loop = new AudioBufferSourceNode(ac, { buffer: bank.ambience, loop: true }); loop.connect(ambience); loop.start();
@@ -840,7 +846,10 @@ function glide(param, value, timeConstant) {
   if (Math.abs(value - (param.aim ?? NaN)) <= Math.abs(value) * .005 + 1e-4) return;
   param.aim = value; param.setTargetAtTime(value, ac.currentTime, timeConstant);
 }
-const track = () => TRACKS[level], transpose = () => 2 ** ((track().root - ROOT) / 12), mixOf = key => track().mix?.[key] ?? 1;
+// The boss level strips the track one layer group per hit, down to the bare beat.
+const STRIP = [['pads', 'drone', 'sheen', 'air', 'braam'], ['stab', 'ost', 'm1'], ['seq'], ['sub', 'ride', 'open'], ['clap', 'snare', 'hats', 'clang']];
+const stripped = key => LEVELS[level].strip && STRIP.slice(0, hits).some(group => group.includes(key));
+const track = () => TRACKS[level], transpose = () => 2 ** ((track().root - ROOT) / 12), mixOf = key => stripped(key) ? 0 : track().mix?.[key] ?? 1;
 // Counter-bassline: a discreet four-bar support under the track, long notes on the off-beats, mostly the root.
 // Sixteenth step -> [semitones from the root, length in sixteenths, velocity].
 const BASS = [
@@ -881,7 +890,7 @@ const ARRANGEMENT = SECTIONS.flatMap((section, k) => {
 function initMusic() {
   const gain = new GainNode(ac, { gain: 0 }), kick = new GainNode(ac, { gain: 0 });
   out(gain, .22); out(kick, .3);
-  const eyes = new BiquadFilterNode(ac, { frequency: 11500, Q: 1.5 }); eyes.connect(filter(ac, gain, { type: 'highpass', f: 30 }));
+  const eyes = new BiquadFilterNode(ac, { frequency: 11500, Q: .7 }); eyes.connect(filter(ac, gain, { type: 'highpass', f: 30 }));
   // Slow tone filters across the arrangement, ahead of the eyes-closed filter.
   const thin = new BiquadFilterNode(ac, { type: 'highpass', frequency: 20, Q: .8 }), lowpass = new BiquadFilterNode(ac, { frequency: 1200, Q: 1.2 });
   // Mood: the adaptive layer (see `mood` below) closes this filter when the player turns fast.
@@ -1040,16 +1049,23 @@ function playStep(i, t, sixteenth) {
       trigger(kicker, music.kick, t, section.kick * mixOf('kick'), rate); trigger(kicker, music.rumble, t, section.kick * mixOf('kick'), rate);
       music.pump.gain.setValueAtTime(1 - .45 * section.kick, t); music.pump.gain.linearRampToValueAtTime(1, t + sixteenth * 3);
     }
-    if (!finished) trigger(kicker, sources.target, t, .8, beatRate() * rate);
+    kickTimes.push(t); if (kickTimes.length > 8) kickTimes.shift();
+    if (!finished && !LEVELS[level].sonar) trigger(kicker, sources.target, t, .8, beatRate() * rate);
   }
   const hat = tr.hats[bar];
   if (hat) {
     if (!(fill && bar > 12)) trigger(bank[tr.hat], music.hats, t, hat * section.hats * mixOf('hats'));
-    if (!finished) trigger(bank[tr.hat], sources.target, t, hat, beatRate());
+    if (!finished && !LEVELS[level].sonar) trigger(bank[tr.hat], sources.target, t, hat, beatRate());
   }
   if (beat === 2) {
-    if (!finished && settings().eighths) trigger(kicker, sources.target, t, .5, beatRate() * rate);
+    if (!finished && settings().eighths && !LEVELS[level].sonar) trigger(kicker, sources.target, t, .5, beatRate() * rate);
     if (!finished && LEVELS[level].decoy) trigger(bank.ride, sources.decoy, t, .8);
+  }
+  // Sonar: every half bar a ping leaves the player; the target answers with an echo delayed by its distance (sound slowed
+  // fourfold so the delay is audible) and spatialised from where it is.
+  if (!finished && LEVELS[level].sonar && bar % 8 === 0) {
+    trigger(bank.ping, beaconBus, t, .35);
+    trigger(bank.ping, sources.target, t + 2 * targetPosition().distanceTo(head) / 86, 1, .97);
   }
   const pulse = section.pulse && (tr.pulse ?? section.pulse);
   if (pulse && i % pulse === 0) {
@@ -1092,7 +1108,7 @@ function playStep(i, t, sixteenth) {
   const floor = section.sub > .05 || section.stab > .05 ? tr.stabFloor ?? 0 : 0, stab = Math.max(section.stab, floor) * mixOf('stab');
   if (stab > .05 && tr.stabSteps.includes(bar) && barIndex % tr.stabEvery === 0) trigger(bank[tr.stab], music.stab, t, stab * (.6 + .4 * hits / HITS_PER_LEVEL), rate);
   // A sparse M1 piano chord on an off-beat every four bars, left to ring in the hall and the echo.
-  const piano = section.stab * (tr.m1Mix ?? 1);
+  const piano = section.stab * (stripped('m1') ? 0 : tr.m1Mix ?? 1);
   if (piano > .05 && barIndex % 4 === 1 && bar === 2) trigger(bank.m1Piano, music.m1, t, piano, rate);
   if (piano > .05 && barIndex % 8 === 6 && bar === 10) trigger(bank.m1Piano, music.m1, t, piano * .6, rate * 2 ** (1 / 12));
   const metalHit = section.clang * clang;
@@ -1193,6 +1209,7 @@ const SOUNDS = {
     const d = crush(ctx, filter(ctx, o, { f: 2600, to: 450, glide: .14, q: 4 }), 8);
     [12, 17, 22, 27].forEach(n => [-7, 7].forEach(detune => osc(ctx, d, { type: 'sawtooth', f: hz(ROOT + n), detune, peak: .2, attack: .002, decay: .16 })));
   },
+  ping(ctx, o) { osc(ctx, o, { f: 1900, to: 1500, glide: .08, peak: .7, attack: .002, decay: .22 }); osc(ctx, o, { f: 3800, peak: .15, attack: .001, decay: .05 }); },
   hat: metal(.05), openHat: metal(.18), ride: metal(.5, 1.25), crash: metal(1.6, .85), tick: metal(.022, 1.3),
   // Dub techno: a soft round kick, a breathy shaker, and a minor-seventh chord whose filter closes slowly for the echo.
   dubKick(ctx, o) {
@@ -1370,9 +1387,9 @@ const bankReady = (async () => {
     Promise.all([0, 1, 2, 3, 4].map(s => render(1, 2, reward(s)))),
   ]);
   [bank.kick] = await variants(1, .9, 1, SOUNDS.kick); [bank.hat] = await variants(1, .2, 1, SOUNDS.hat); [bank.ride] = await variants(1, .8, 1, SOUNDS.ride); [bank.crash] = await variants(1, 2, 1, SOUNDS.crash); [bank.openHat] = await variants(1, .3, 1, SOUNDS.openHat); [bank.clap] = await variants(1, .3, 1, SOUNDS.clap); [bank.stab] = await variants(1, .5, 1, SOUNDS.stab); [bank.clang] = await variants(1, .6, 1, SOUNDS.clang);
-  [[bank.tick], [bank.dubKick], [bank.shaker], [bank.dubChord], [bank.boom], [bank.iron], [bank.crushHat], [bank.bell], [bank.blip], [bank.snare], [bank.m1Piano], [bank.braam]] = await Promise.all([
+  [[bank.tick], [bank.dubKick], [bank.shaker], [bank.dubChord], [bank.boom], [bank.iron], [bank.crushHat], [bank.bell], [bank.blip], [bank.snare], [bank.m1Piano], [bank.braam], [bank.ping]] = await Promise.all([
     variants(1, .1, 1, SOUNDS.tick), variants(1, .7, 1, SOUNDS.dubKick), variants(1, .15, 1, SOUNDS.shaker), variants(1, .9, 1, SOUNDS.dubChord), variants(1, 1.2, 1, SOUNDS.boom),
-    variants(1, .5, 1, SOUNDS.iron), variants(1, .1, 1, SOUNDS.crushHat), variants(1, 1.6, 1, SOUNDS.bell), variants(1, .2, 1, SOUNDS.blip), variants(1, .3, 1, SOUNDS.snare), variants(1, 2, 1, SOUNDS.m1Piano), variants(1, 3.2, 1, SOUNDS.braam),
+    variants(1, .5, 1, SOUNDS.iron), variants(1, .1, 1, SOUNDS.crushHat), variants(1, 1.6, 1, SOUNDS.bell), variants(1, .2, 1, SOUNDS.blip), variants(1, .3, 1, SOUNDS.snare), variants(1, 2, 1, SOUNDS.m1Piano), variants(1, 3.2, 1, SOUNDS.braam), variants(1, .35, 1, SOUNDS.ping),
   ]);
   bank.ambience = seamless(await render(AMBIENCE_LOOP + 2, 2, suitAmbience), AMBIENCE_LOOP, 2);
   document.body.classList.add('ready'); $('pick').textContent = 'Choisissez un niveau';
@@ -1397,16 +1414,15 @@ const sfx = {
     play(bank.denied, { gain: .45, wet: .15, delay: .1 });
     play(bank.reveal, { position, gain: .8, wet: .4, delay: .45 });
   },
-  eyes(closing) {
-    const g = new GainNode(ac, { gain: 1 }); out(g, .3);
-    hiss(ac, g, { t: ac.currentTime, type: 'lowpass', f: closing ? 1800 : 300, to: closing ? 300 : 1800, peak: .12, decay: .25 });
-  },
   levelUp() { play(bank.levelUp, { gain: .7, wet: .4, delay: .3 }); },
   win() { play(bank.win, { gain: .75, wet: .5, delay: .3 }); },
 };
 
 // ---------- Game ----------
 let generation = 0, level = 0, firstLevel = 0, target = 0, decoy = 1, hits = 0, shots = 0, levelStart = 0, seconds = 0, status = '', finished = true, results = [];
+// combo: hits in a row landed on the beat; kickTimes: when the last kicks were scheduled; energy: listening left (0-1).
+let combo = 0, energy = 1, exhausted = false, listened = 0;
+const kickTimes = [];
 function targetPosition() { return cubes[target].getWorldPosition(v); }
 
 function pickTarget() {
@@ -1496,8 +1512,8 @@ function setWorld(next) {
 }
 
 function startLevel(i) {
-  setWorld(WORLDS[i]); generation++; level = i; hits = shots = seconds = 0; levelStart = performance.now(); status = LEVELS[i].hint;
-  buildCubes(LEVELS[i].layout); target = -1; pickTarget();
+  setWorld(WORLDS[i]); generation++; level = i; hits = shots = seconds = combo = 0; energy = 1; exhausted = false; listened = 0; levelStart = performance.now(); status = LEVELS[i].hint;
+  buildCubes(LEVELS[i].layout); cubes.forEach(c => c.userData.base = c.userData.home.clone()); target = -1; pickTarget();
   announce('Niveau ' + (i + 1), LEVELS[i].name, LEVELS[i].hint); refresh();
 }
 
@@ -1700,7 +1716,11 @@ function shoot(obj) {
     sfx.miss(pos); missCube = cubes[target]; missGlow = 1;
   }
   if (!hit) mood.tension = 1;
-  status = hit ? 'Touché' : 'Raté'; refresh(); toast(!hit); navigator.vibrate?.(hit ? [12, 40, 25] : 90);
+  // On the beat: within 70 ms of a kick as heard (output latency included). Each hit on the beat in a row takes combo seconds off the clock.
+  const heard = ac.currentTime - (ac.outputLatency || ac.baseLatency || 0), onBeat = kickTimes.some(k => Math.abs(k - heard) < .07);
+  combo = hit && onBeat ? combo + 1 : 0;
+  if (combo) levelStart += combo * 1000;
+  status = hit ? combo ? `Dans le temps ×${combo}` : 'Touché' : 'Raté'; refresh(); toast(!hit); navigator.vibrate?.(hit ? [12, 40, 25] : 90);
   pickTarget();
 }
 
@@ -1810,8 +1830,16 @@ renderer.setAnimationLoop(ms => {
   pace(dt);
   // The sun never moves and the drones move slowly: the shadow map only needs every other frame.
   renderer.shadowMap.needsUpdate = ++frame % 2 === 0;
-  const closed = !finished && (eyesKey || eyesLatched || hands.some(c => c.userData.squeeze));
-  if (closed !== eyesWereClosed) { document.body.classList.toggle('listening', closed); eyesButton.textContent = closed ? 'Rouvrir les yeux' : 'Fermer les yeux'; sfx.eyes(closed); navigator.vibrate?.(8); }
+  // Listening energy: closing the eyes drains it, open eyes refill it; once empty they reopen until it is a quarter full.
+  const wantClosed = !finished && (eyesKey || eyesLatched || hands.some(c => c.userData.squeeze));
+  const span = settings().listen;
+  energy = wantClosed && !exhausted ? Math.max(energy - dt / span, 0) : Math.min(energy + dt / 5, 1);
+  if (energy === 0) { exhausted = true; eyesLatched = false; } else if (exhausted && energy > .25) exhausted = false;
+  const closed = wantClosed && !exhausted;
+  $('energy').hidden = span === Infinity || finished; $('energy').firstChild.style.width = energy * 100 + '%'; $('energy').classList.toggle('low', exhausted);
+  // Drift: while listened to, the target slides up to 20 degrees either way along its ring, between its neighbours.
+  if (closed && LEVELS[level].drift && cubes[target]) { listened += dt; const u = cubes[target].userData; u.home.copy(u.base).applyAxisAngle(THREE.Object3D.DEFAULT_UP, .35 * Math.sin(listened * .8)); }
+  if (closed !== eyesWereClosed) { document.body.classList.toggle('listening', closed); eyesButton.textContent = closed ? 'Rouvrir les yeux' : 'Fermer les yeux'; navigator.vibrate?.(8); }
   eyesWereClosed = closed;
   let flick = 0;
   for (const source of renderer.xr.getSession()?.inputSources ?? []) { const x = source.gamepad?.axes[2] ?? 0; if (Math.abs(x) > .7) flick = Math.sign(x); }
@@ -1876,18 +1904,23 @@ renderer.setAnimationLoop(ms => {
   if (!finished) { const s = Math.floor((performance.now() - levelStart) / 1000); if (s !== seconds) { seconds = s; tick(); } }
   if (ac) {
     // Closing the eyes pulls the beat out of the mix: it leaves the middle of the head and glides to the target.
-    focus = closed ? Math.min(focus + dt * 2, 1) : 0;
+    // On reopening it glides back rather than jumping: a sudden HRTF position change clicks.
+    focus = closed ? Math.min(focus + dt * 2, 1) : Math.max(focus - dt * 2, 0);
     cam.getWorldDirection(forward); up.set(0, 1, 0).applyQuaternion(q);
     setPannerPosition(sources.target, w.copy(forward).multiplyScalar(.3).add(head).lerp(targetPosition(), smooth(focus, 0, 1)));
     setPannerPosition(sources.decoy, cubes[decoy].getWorldPosition(w));
-    glide(beaconBus.gain, closed && !finished ? settings().beacon : 0, .05);
+    glide(beaconBus.gain, closed && !finished ? settings().beacon : 0, .1);
     // Hot-cold: the target's beat is darker the further it is from the line of sight.
     const facing = Math.max(0, forward.dot(toTarget.copy(targetPosition()).sub(head).normalize())), cold = (1 - facing ** 6) * settings().cue;
     glide(aimFilter.frequency, 20000 * (900 / 20000) ** cold, .05);
+    // Another drone between the head and the target muffles it.
+    toTarget.copy(targetPosition()).sub(head); const reach = toTarget.lengthSq();
+    const hidden = cubes.some((c, i) => i !== target && c.visible && (c.getWorldPosition(w).sub(head), (k => k > 0 && k < 1 && w.addScaledVector(toTarget, -k).lengthSq() < .2)(w.dot(toTarget) / reach)));
+    glide(occlusion.frequency, hidden ? 650 : 20000, .12);
     glide(ambience.gain, closed ? .03 : musicOn ? .05 : .12, .3);
     if (music) {
       glide(music.gain.gain, musicOn ? closed ? settings().music : .6 : 0, .15);
-      glide(music.eyes.frequency, closed ? 280 : 11500, closed ? .06 : .35);
+      glide(music.eyes.frequency, closed ? 280 : 11500, closed ? .15 : .45);
       // Turning fast tightens the music around the beat; stillness and long listening open space; a miss strains it with metal.
       const turn = q.angleTo(lastLook) / Math.max(dt, 1e-3); lastLook.copy(q);
       mood.agitation += (Math.min(turn / 2.5, 1) - mood.agitation) * Math.min(dt * (turn / 2.5 > mood.agitation ? 6 : .7), 1);
@@ -1897,7 +1930,7 @@ renderer.setAnimationLoop(ms => {
       glide(music.calm.gain, (1 - .6 * mood.agitation) * (1 - .35 * mood.depth), .3);
       glide(music.hallLevel.gain, .5 + .4 * mood.depth + .2 * mood.night, .5);
       glide(music.strain.gain, .6 * mood.tension, .2);
-      glide(music.kick.gain, musicOn && !closed ? .7 : 0, .05);
+      glide(music.kick.gain, musicOn && !closed ? .7 : 0, .1);
     }
     const l = ac.listener;
     if (l.positionX) {
