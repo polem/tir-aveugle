@@ -122,7 +122,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { ImprovedNoise } from 'three/addons/math/ImprovedNoise.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 
-const DEG = Math.PI / 180;
+const { DEG2RAD, clamp, randFloat, smoothstep: smooth } = THREE.MathUtils;
 const MIXED_HEIGHTS = [1.6, 3.9, .35, 1.6, .35, 3.9, 1.6, .35];
 
 function ring(count, radii, heights) {
@@ -164,22 +164,30 @@ addEventListener('resize', () => {
   cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight);
 });
 
-function canvasTexture(w, h, draw) {
-  const c = document.createElement('canvas'); c.width = w; c.height = h;
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; draw?.(c.getContext('2d')); return t;
+function canvasTexture(width, height, draw, colorSpace = THREE.SRGBColorSpace) {
+  const c = document.createElement('canvas'); c.width = width; c.height = height;
+  const t = new THREE.CanvasTexture(c); t.colorSpace = colorSpace; draw?.(c.getContext('2d')); return t;
 }
+const radial = (size, stops) => canvasTexture(size, size, ctx => {
+  const g = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+  stops.forEach(stop => g.addColorStop(...stop)); ctx.fillStyle = g; ctx.fillRect(0, 0, size, size);
+});
 const sprite = (map, opts) => new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, toneMapped: false, ...opts }));
 
-const normal = new THREE.Vector3();
+// Scratch objects, reused so the frame loop allocates nothing.
+const v = new THREE.Vector3(), w = new THREE.Vector3(), normal = new THREE.Vector3(), origin = new THREE.Vector3(), dir = new THREE.Vector3();
+const head = new THREE.Vector3(), forward = new THREE.Vector3(), up = new THREE.Vector3();
+const q = new THREE.Quaternion(), spinStep = new THREE.Quaternion(), matrix = new THREE.Matrix4(), tint = new THREE.Color();
+
 function bumpMaps(size, strength, draw) {
-  const height = canvasTexture(size, size, draw), src = height.image.getContext('2d').getImageData(0, 0, size, size).data, out = new ImageData(size, size);
+  const relief = canvasTexture(size, size, draw, THREE.NoColorSpace), src = relief.image.getContext('2d').getImageData(0, 0, size, size).data, out = new ImageData(size, size);
   const at = (x, y) => src[((y + size) % size * size + (x + size) % size) * 4];
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
     normal.set((at(x - 1, y) - at(x + 1, y)) * strength, (at(x, y + 1) - at(x, y - 1)) * strength, 255).normalize().multiplyScalar(127).addScalar(128);
     const i = (y * size + x) * 4; out.data[i] = normal.x; out.data[i + 1] = normal.y; out.data[i + 2] = normal.z; out.data[i + 3] = 255;
   }
-  const maps = { height, normal: canvasTexture(size, size, ctx => ctx.putImageData(out, 0, 0)) };
-  Object.values(maps).forEach(t => { t.colorSpace = THREE.NoColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; });
+  const maps = { relief, normal: canvasTexture(size, size, ctx => ctx.putImageData(out, 0, 0), THREE.NoColorSpace) };
+  Object.values(maps).forEach(t => t.wrapS = t.wrapT = THREE.RepeatWrapping);
   return maps;
 }
 
@@ -194,14 +202,10 @@ bounce.add(new THREE.Mesh(new THREE.SphereGeometry(10, 16, 8), new THREE.MeshBas
 }) })));
 const envMap = new THREE.PMREMGenerator(renderer).fromScene(bounce).texture, sandBounce = () => new THREE.HemisphereLight(0x000000, 0xb98250, 2.5);
 
-const scatter = (count, place) => new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([...Array(count)].flatMap(() => place().toArray()), 3));
-const stars = new THREE.Points(scatter(900, () => new THREE.Vector3().setFromSphericalCoords(350, Math.acos(Math.random()), Math.random() * 7)),
+const starPositions = [...Array(900)].flatMap(() => v.setFromSphericalCoords(350, Math.acos(Math.random()), Math.random() * 7).toArray());
+const stars = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(starPositions, 3)),
   new THREE.PointsMaterial({ color: 0xffffff, size: 1.5, sizeAttenuation: false, toneMapped: false }));
-const sun = sprite(canvasTexture(128, 128, ctx => {
-  const g = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
-  [[0, '#fff'], [.18, '#fff'], [.2, 'rgba(255,244,220,.3)'], [1, 'rgba(255,244,220,0)']].forEach(stop => g.addColorStop(...stop));
-  ctx.fillStyle = g; ctx.fillRect(0, 0, 128, 128);
-}), { depthWrite: false, blending: THREE.AdditiveBlending });
+const sun = sprite(radial(128, [[0, '#fff'], [.18, '#fff'], [.2, 'rgba(255,244,220,.3)'], [1, 'rgba(255,244,220,0)']]), { depthWrite: false, blending: THREE.AdditiveBlending });
 sun.position.copy(SUN).multiplyScalar(300); sun.scale.setScalar(40);
 const planet = sprite(canvasTexture(512, 512, ctx => {
   const band = (from, to) => { ctx.beginPath(); ctx.ellipse(256, 256, 250, 34, -.3, from, to); ctx.stroke(); };
@@ -213,7 +217,7 @@ const planet = sprite(canvasTexture(512, 512, ctx => {
 }), { depthWrite: false });
 planet.position.set(-150, 95, -200); planet.scale.setScalar(120);
 
-const noise = new ImprovedNoise(), smooth = THREE.MathUtils.smoothstep;
+const noise = new ImprovedNoise();
 const CRATERS = [[38, -30, 9], [-45, 12, 12], [10, 52, 7], [-28, -48, 6], [60, 35, 14]];
 function height(x, z) {
   const r = Math.hypot(x, z);
@@ -236,7 +240,7 @@ for (let i = 0; i < groundPos.count; i++) {
     const d = Math.hypot(x - cx, z - cz) / size;
     if (d > .9 && d < 2.5) ejecta = Math.max(ejecta, (1 - (d - .9) / 1.6) * (.5 + .5 * Math.sin(Math.atan2(z - cz, x - cx) * 11 + size)));
   }
-  sand.set(0xd9a066).lerp(ochre, THREE.MathUtils.clamp(.5 + noise.noise(x * .05, z * .05, 3) * .9, 0, 1)).lerp(pale, ejecta * .7).multiplyScalar(lit);
+  sand.set(0xd9a066).lerp(ochre, clamp(.5 + noise.noise(x * .05, z * .05, 3) * .9, 0, 1)).lerp(pale, ejecta * .7).multiplyScalar(lit);
   groundColors.push(sand.r, sand.g, sand.b);
 }
 groundGeo.setAttribute('color', new THREE.Float32BufferAttribute(groundColors, 3)); groundGeo.setAttribute('uv', new THREE.Float32BufferAttribute(groundUvs, 2));
@@ -273,7 +277,7 @@ function strew(mesh, minSize, maxSize, minRadius, reach) {
     const size = minSize + Math.random() ** 3 * (maxSize - minSize), a = Math.random() * 7, r = minRadius + Math.random() ** 2 * reach;
     rock.position.set(Math.sin(a) * r, 0, Math.cos(a) * r); rock.position.y = height(rock.position.x, rock.position.z) + size * .2;
     rock.scale.setScalar(size); rock.rotation.set(0, Math.random() * 7, Math.random() - .5); rock.updateMatrix();
-    mesh.setMatrixAt(i, rock.matrix); mesh.setColorAt(i, sand.setScalar(.55 + Math.random() * .5));
+    mesh.setMatrixAt(i, rock.matrix); mesh.setColorAt(i, tint.setScalar(.55 + Math.random() * .5));
   }
   mesh.castShadow = mesh.receiveShadow = true; scene.add(mesh); return mesh;
 }
@@ -282,9 +286,9 @@ const rockSets = [0, 9, 18].map(seed => {
   const sphere = new THREE.IcosahedronGeometry(1, 3); sphere.deleteAttribute('uv'); sphere.deleteAttribute('normal');
   const geo = mergeVertices(sphere), pos = geo.attributes.position;
   for (let i = 0; i < pos.count; i++) {
-    normal.fromBufferAttribute(pos, i);
-    normal.multiplyScalar(1 + noise.noise(normal.x * 1.2 + seed, normal.y * 1.2, normal.z * 1.2) * .55 + noise.noise(normal.x * 4, normal.y * 4 + seed, normal.z * 4) * .14);
-    pos.setXYZ(i, normal.x, normal.y * .65, normal.z);
+    w.fromBufferAttribute(pos, i);
+    w.multiplyScalar(1 + noise.noise(w.x * 1.2 + seed, w.y * 1.2, w.z * 1.2) * .55 + noise.noise(w.x * 4, w.y * 4 + seed, w.z * 4) * .14);
+    pos.setXYZ(i, w.x, w.y * .65, w.z);
   }
   geo.computeVertexNormals();
   return strew(new THREE.InstancedMesh(geo, rockMat, 14), .2, 1.3, 8, 40);
@@ -308,20 +312,15 @@ const armor = bumpMaps(256, 3, ctx => {
   [52, 204].forEach(x => [52, 204].forEach(y => { ctx.beginPath(); ctx.arc(x, y, 5, 0, 7); ctx.fill(); }));
   ctx.fillStyle = '#c8c8c8'; ctx.fillRect(70, 62, 116, 60);
 });
-const armorMat = new THREE.MeshStandardMaterial({ envMap, color: 0xb4bac4, metalness: .85, roughness: .8, roughnessMap: armor.height, normalMap: armor.normal });
+const armorMat = new THREE.MeshStandardMaterial({ envMap, color: 0xb4bac4, metalness: .85, roughness: .8, roughnessMap: armor.relief, normalMap: armor.normal });
 // Eight armour blocks around a glowing core: the light shows through the slits between them.
 const blockGeo = new RoundedBoxGeometry(.35, .35, .35, 2, .035);
 const CORNERS = [-1, 1].flatMap(x => [-1, 1].flatMap(y => [-1, 1].map(z => new THREE.Vector3(x, y, z).multiplyScalar(.225))));
 const cubeGeo = mergeGeometries(CORNERS.map(corner => blockGeo.clone().translate(corner.x, corner.y, corner.z)));
 const coreGeo = new THREE.BoxGeometry(.68, .68, .68);
 const underglow = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-  map: canvasTexture(128, 128, ctx => {
-    const g = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
-    [[0, 'rgba(255,255,255,.5)'], [.55, 'rgba(255,255,255,.12)'], [.8, 'rgba(255,255,255,.45)'], [1, 'rgba(255,255,255,0)']].forEach(stop => g.addColorStop(...stop));
-    ctx.fillStyle = g; ctx.fillRect(0, 0, 128, 128);
-  }) }), 12);
+  map: radial(128, [[0, 'rgba(255,255,255,.5)'], [.55, 'rgba(255,255,255,.12)'], [.8, 'rgba(255,255,255,.45)'], [1, 'rgba(255,255,255,0)']]) }), 12);
 underglow.frustumCulled = false; underglow.position.y = .03; scene.add(underglow);
-const glowMatrix = new THREE.Matrix4();
 let cubes = [];
 function buildCubes(layout) {
   cubes.forEach(c => { carousel.remove(c); c.children[0].material.dispose(); });
@@ -372,8 +371,8 @@ function announce(over, title, sub) {
 // ---------- Audio ----------
 let ac, master, reverbSend, beaconBus, ambience;
 
-function noiseBuffer(seconds, shape = () => 1, channels = 1) {
-  const b = ac.createBuffer(channels, ac.sampleRate * seconds, ac.sampleRate);
+function noiseBuffer(ctx, seconds, channels = 1, shape = () => 1) {
+  const b = ctx.createBuffer(channels, Math.ceil(ctx.sampleRate * seconds), ctx.sampleRate);
   for (let ch = 0; ch < channels; ch++) {
     const d = b.getChannelData(ch);
     for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * shape(i / d.length);
@@ -386,15 +385,8 @@ function out(node, wet = 0) {
   if (wet) { const g = new GainNode(ac, { gain: wet }); node.connect(g); g.connect(reverbSend); }
 }
 
-function noiseBurst(dur, vol, dest, { delay = 0, filter = 'bandpass', freq = 3000, q = .7, sweepTo } = {}) {
-  const t = ac.currentTime + delay, s = new AudioBufferSourceNode(ac, { buffer: noiseBuffer(dur, x => Math.pow(1 - x, 2)) });
-  const f = new BiquadFilterNode(ac, { type: filter, frequency: freq, Q: q }), g = new GainNode(ac, { gain: vol });
-  if (sweepTo) f.frequency.exponentialRampToValueAtTime(sweepTo, t + dur);
-  s.connect(f); f.connect(g); g.connect(dest); s.start(t);
-}
-
-function spatial(position, { ref = 1.5, rolloff = 1.2 } = {}) {
-  const p = new PannerNode(ac, { panningModel: 'HRTF', distanceModel: 'inverse', refDistance: ref, rolloffFactor: rolloff });
+function spatial(position, refDistance = 1.5) {
+  const p = new PannerNode(ac, { panningModel: 'HRTF', distanceModel: 'inverse', refDistance, rolloffFactor: 1.2 });
   if (position) setPannerPosition(p, position);
   return p;
 }
@@ -406,7 +398,7 @@ function initAudio() {
   master.connect(ac.destination);
 
   // A short room tail helps front/back localisation, which bare HRTF does poorly.
-  const reverb = new ConvolverNode(ac, { buffer: noiseBuffer(1.6, x => Math.pow(1 - x, 4), 2) });
+  const reverb = new ConvolverNode(ac, { buffer: noiseBuffer(ac, 1.6, 2, x => Math.pow(1 - x, 4)) });
   reverbSend = new GainNode(ac, { gain: .35 }); reverbSend.connect(reverb); reverb.connect(master);
 
   beaconBus = new GainNode(ac, { gain: 0 }); out(beaconBus, .25);
@@ -436,8 +428,6 @@ function pulse() {
 }
 
 // ---------- Sound bank: layered effects pre-rendered offline, several variants each ----------
-const rand = (a, b) => a + Math.random() * (b - a);
-
 function envGain(ctx, dest, t, peak, attack, decay) {
   const g = new GainNode(ctx, { gain: 0 });
   g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(peak, t + attack); g.gain.exponentialRampToValueAtTime(1e-4, t + attack + decay);
@@ -451,11 +441,8 @@ function osc(ctx, dest, { type = 'sine', f, to, glide = .1, t = 0, peak = .5, at
 }
 
 function hiss(ctx, dest, { t = 0, peak = .5, attack = .001, decay = .2, type = 'bandpass', f = 3000, to, glide, q = .7, channels = 1 }) {
-  const len = Math.ceil(ctx.sampleRate * (attack + decay + .02)), b = ctx.createBuffer(channels, len, ctx.sampleRate);
-  for (let c = 0; c < channels; c++) { const d = b.getChannelData(c); for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1; }
-  const s = new AudioBufferSourceNode(ctx, { buffer: b }), fl = new BiquadFilterNode(ctx, { type, frequency: f, Q: q });
-  if (to) { fl.frequency.setValueAtTime(f, t); fl.frequency.exponentialRampToValueAtTime(to, t + (glide ?? decay)); }
-  s.connect(fl); fl.connect(envGain(ctx, dest, t, peak, attack, decay)); s.start(t);
+  const s = new AudioBufferSourceNode(ctx, { buffer: noiseBuffer(ctx, attack + decay + .02, channels) });
+  s.connect(filter(ctx, envGain(ctx, dest, t, peak, attack, decay), { type, f, to, t, glide: glide ?? decay, q })); s.start(t);
 }
 
 // Sparse grains: debris, electrical crackle.
@@ -465,15 +452,15 @@ function crackle(ctx, dest, { t = 0, dur, rate, peak, f, q = 2 }) {
     const a = (Math.random() * .7 + .3) * Math.pow(1 - i / len, 1.5);
     for (let j = 0; j < 60; j++) d[i + j] += (Math.random() * 2 - 1) * a * (1 - j / 60);
   }
-  const s = new AudioBufferSourceNode(ctx, { buffer: b }), fl = new BiquadFilterNode(ctx, { type: 'bandpass', frequency: f, Q: q }), g = new GainNode(ctx, { gain: peak });
-  s.connect(fl); fl.connect(g); g.connect(dest); s.start(t);
+  const s = new AudioBufferSourceNode(ctx, { buffer: b }), g = new GainNode(ctx, { gain: peak });
+  s.connect(filter(ctx, g, { type: 'bandpass', f, q })); g.connect(dest); s.start(t);
 }
 
-function shaper(ctx, dest, drive) {
-  const curve = new Float32Array(1024);
-  for (let i = 0; i < 1024; i++) curve[i] = Math.tanh(drive * (i / 1023 * 2 - 1)) / Math.tanh(drive);
-  const w = new WaveShaperNode(ctx, { curve, oversample: '2x' }); w.connect(dest); return w;
+function waveshaper(ctx, dest, transfer, oversample = 'none') {
+  const w = new WaveShaperNode(ctx, { curve: Float32Array.from({ length: 4096 }, (_, i) => transfer(i / 4095 * 2 - 1)), oversample }); w.connect(dest); return w;
 }
+function shaper(ctx, dest, drive) { return waveshaper(ctx, dest, x => Math.tanh(drive * x) / Math.tanh(drive), '2x'); }
+function crush(ctx, dest, bits) { const steps = 2 ** (bits - 1); return waveshaper(ctx, dest, x => Math.round(x * steps) / steps); }
 
 function pan(ctx, dest, x) { const p = new StereoPannerNode(ctx, { pan: x }); p.connect(dest); return p; }
 
@@ -498,26 +485,20 @@ function comb(ctx, dest, { delay, to, glide = 1, feedback = .8 }) {
   return input;
 }
 
-function crush(ctx, dest, bits) {
-  const steps = 2 ** (bits - 1), curve = new Float32Array(4096);
-  for (let i = 0; i < 4096; i++) curve[i] = Math.round((i / 4095 * 2 - 1) * steps) / steps;
-  const w = new WaveShaperNode(ctx, { curve }); w.connect(dest); return w;
-}
-
 const SOUNDS = {
   // Heavy railgun: short crack, low rail resonance, chest-deep boom and sub drop, long rumble, then a heavy clunk and a low charge.
   shot(ctx, o) {
     const bus = shaper(ctx, o, 2.5);
     hiss(ctx, bus, { peak: .7, decay: .006, type: 'highpass', f: 2500 });
     hiss(ctx, crush(ctx, bus, 4), { type: 'bandpass', f: 1300, q: .8, peak: .55, decay: .06 });
-    [-.6, .6].forEach(p => hiss(ctx, comb(ctx, pan(ctx, bus, p), { delay: 1 / rand(105, 150), feedback: .86 }), { type: 'bandpass', f: 700, q: .6, peak: .4, decay: .35 }));
-    osc(ctx, ringMod(ctx, bus, rand(380, 460)), { type: 'sawtooth', f: 800, to: 90, glide: .12, peak: .35, decay: .16 });
+    [-.6, .6].forEach(p => hiss(ctx, comb(ctx, pan(ctx, bus, p), { delay: 1 / randFloat(105, 150), feedback: .86 }), { type: 'bandpass', f: 700, q: .6, peak: .4, decay: .35 }));
+    osc(ctx, ringMod(ctx, bus, randFloat(380, 460)), { type: 'sawtooth', f: 800, to: 90, glide: .12, peak: .35, decay: .16 });
     osc(ctx, bus, { type: 'triangle', f: 160, to: 48, glide: .14, peak: .9, decay: .3 });
     osc(ctx, shaper(ctx, bus, 3), { f: 58, to: 22, glide: .45, peak: 1, decay: .75 });
     hiss(ctx, bus, { channels: 2, type: 'lowpass', f: 2500, to: 90, glide: .9, peak: .35, decay: 1.1 });
     [.28, .4].forEach(t => {
-      hiss(ctx, o, { t, type: 'bandpass', f: rand(1500, 2000), q: 4, peak: .3, decay: .04 });
-      osc(ctx, o, { t, f: rand(160, 200), to: 90, glide: .06, peak: .25, decay: .09 });
+      hiss(ctx, o, { t, type: 'bandpass', f: randFloat(1500, 2000), q: 4, peak: .3, decay: .04 });
+      osc(ctx, o, { t, f: randFloat(160, 200), to: 90, glide: .06, peak: .25, decay: .09 });
     });
     osc(ctx, filter(ctx, pan(ctx, o, .3), { f: 900 }), { type: 'sawtooth', t: .5, f: 70, to: 190, glide: .55, peak: .06, attack: .25, decay: .35 });
   },
@@ -525,7 +506,7 @@ const SOUNDS = {
   hitImpact(ctx, o) {
     hiss(ctx, o, { type: 'bandpass', f: 5000, q: 1, peak: .8, decay: .01 });
     hiss(ctx, crush(ctx, o, 3), { type: 'lowpass', f: 4000, peak: .4, decay: .1 });
-    const base = rand(280, 330), metal = ringMod(ctx, o, rand(70, 95));
+    const base = randFloat(280, 330), metal = ringMod(ctx, o, randFloat(70, 95));
     [1, 1.59, 2.14, 2.95, 3.61, 4.83].forEach((m, i) => osc(ctx, metal, { f: base * m, peak: .5 / (1 + i * .4), decay: 1.3 / (1 + i * .3) }));
     const flange = comb(ctx, o, { delay: .003, to: .012, glide: 1, feedback: .85 });
     osc(ctx, flange, { type: 'sawtooth', t: .04, f: 700, to: 38, glide: .9, peak: .18, decay: 1 });
@@ -536,10 +517,10 @@ const SOUNDS = {
   // A wrong cube's armour stops the slug: heavy clank, shield hum flaring, a ricochet whine and sparks.
   deflect(ctx, o) {
     hiss(ctx, o, { type: 'bandpass', f: 3500, q: 1, peak: .9, decay: .01 });
-    const base = rand(170, 200);
+    const base = randFloat(170, 200);
     [1, 2.3, 3.1, 4.7].forEach((m, i) => osc(ctx, o, { f: base * m, peak: .45 / (1 + i * .5), decay: .55 / (1 + i * .3) }));
     osc(ctx, comb(ctx, filter(ctx, ringMod(ctx, o, 37), { f: 900 }), { delay: .004, feedback: .6 }), { type: 'sawtooth', f: 90, peak: .5, attack: .005, decay: .45 });
-    osc(ctx, o, { t: .03, f: rand(1500, 1800), to: 560, glide: .4, peak: .1, attack: .01, decay: .42 });
+    osc(ctx, o, { t: .03, f: randFloat(1500, 1800), to: 560, glide: .4, peak: .1, attack: .01, decay: .42 });
     crackle(ctx, o, { dur: .35, rate: 70, peak: .9, f: 5000 });
   },
   ground(ctx, o) {
@@ -567,7 +548,7 @@ const SOUNDS = {
     hiss(ctx, o, { channels: 2, type: 'bandpass', f: 200, to: 7000, glide: .8, q: 1.5, peak: .3, attack: .75, decay: .12 });
     braam(ctx, o, .85, [55, 82.4, 110, 130.8], 1.2);
     braam(ctx, o, 2.1, [73.4, 110, 146.8, 164.8], 2.6);
-    for (let i = 0; i < 14; i++) osc(ctx, pan(ctx, o, rand(-.9, .9)), { t: 2.1 + rand(0, .4), f: rand(2200, 6000), peak: .012, attack: .8, decay: 1.8 });
+    for (let i = 0; i < 14; i++) osc(ctx, pan(ctx, o, randFloat(-.9, .9)), { t: 2.1 + randFloat(0, .4), f: randFloat(2200, 6000), peak: .012, attack: .8, decay: 1.8 });
   },
 };
 
@@ -582,7 +563,7 @@ function braam(ctx, o, t, chord, decay) {
 function reward(step) {
   return (ctx, o) => {
     const data = filter(ctx, ringMod(ctx, o, 730), { f: 7000 });
-    for (let i = 0; i < 4 + step * 2; i++) osc(ctx, pan(ctx, data, i % 2 ? .7 : -.7), { type: 'square', t: i * .028, f: rand(1400, 3800), peak: .12, decay: .02 });
+    for (let i = 0; i < 4 + step * 2; i++) osc(ctx, pan(ctx, data, i % 2 ? .7 : -.7), { type: 'square', t: i * .028, f: randFloat(1400, 3800), peak: .12, decay: .02 });
     const swell = filter(ctx, o, { f: 250, to: 1400 + step * 700, glide: .25, q: 4 });
     [110, 164.8].forEach(f => [-8, 8].forEach(d => osc(ctx, pan(ctx, swell, d / 10), { type: 'sawtooth', f: f * 2 ** (step / 12), detune: d, peak: .07, attack: .08, decay: .7 })));
   };
@@ -598,24 +579,16 @@ function beacon(note) {
   };
 }
 
-function steadyNoise(ctx, dest, seconds) {
-  const b = ctx.createBuffer(2, Math.ceil(seconds * ctx.sampleRate), ctx.sampleRate);
-  for (let c = 0; c < 2; c++) { const d = b.getChannelData(c); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
-  const s = new AudioBufferSourceNode(ctx, { buffer: b }); s.connect(dest); s.start();
-}
-
-function drone(ctx, dest, f, gain, seconds) {
-  const o = new OscillatorNode(ctx, { frequency: f }), g = new GainNode(ctx, { gain });
-  o.connect(g); g.connect(dest); o.start(); o.stop(seconds);
-}
-
 // Inside the suit: life-support hum, a soft steady airflow, a far seismic rumble and sparse electronics.
 const AMBIENCE_LOOP = 14;
 function suitAmbience(ctx, o) {
   const seconds = AMBIENCE_LOOP + 2, hum = filter(ctx, o, { f: 280 });
-  [[48, -.4, .5], [48.4, .4, .5], [96, -.2, .2], [96.6, .2, .2], [144.3, 0, .08]].forEach(([f, p, g]) => drone(ctx, pan(ctx, hum, p), f, g, seconds));
-  const air = new GainNode(ctx, { gain: .06 }); air.connect(o);
-  steadyNoise(ctx, filter(ctx, air, { f: 500, q: .5 }), seconds);
+  [[48, -.4, .5], [48.4, .4, .5], [96, -.2, .2], [96.6, .2, .2], [144.3, 0, .08]].forEach(([frequency, p, gain]) => {
+    const drone = new OscillatorNode(ctx, { frequency }), g = new GainNode(ctx, { gain });
+    drone.connect(g); g.connect(pan(ctx, hum, p)); drone.start(); drone.stop(seconds);
+  });
+  const air = new GainNode(ctx, { gain: .06 }), airflow = new AudioBufferSourceNode(ctx, { buffer: noiseBuffer(ctx, seconds, 2) });
+  air.connect(o); airflow.connect(filter(ctx, air, { f: 500, q: .5 })); airflow.start();
   hiss(ctx, filter(ctx, o, { f: 70 }), { channels: 2, t: 5, type: 'lowpass', f: 120, peak: 1.2, attack: 3, decay: 5 });
   crackle(ctx, pan(ctx, o, .6), { dur: seconds, rate: 3, peak: .25, f: 5000, q: 6 });
   crackle(ctx, pan(ctx, o, -.6), { dur: seconds, rate: 2, peak: .2, f: 3500, q: 6 });
@@ -657,25 +630,25 @@ const bankReady = (async () => {
 function play(buffers, { position, gain = 1, wet = .2, delay = 0, rate = 1 }) {
   const s = new AudioBufferSourceNode(ac, { buffer: buffers[Math.floor(Math.random() * buffers.length)], playbackRate: rate }), g = new GainNode(ac, { gain });
   s.connect(g);
-  if (position) { const p = spatial(position, { ref: 3 }); g.connect(p); out(p, wet); } else out(g, wet);
+  if (position) { const p = spatial(position, 3); g.connect(p); out(p, wet); } else out(g, wet);
   s.start(ac.currentTime + delay);
 }
 
 const sfx = {
-  shot() { play(bank.shot, { gain: .55, wet: .3, rate: rand(.96, 1.04) }); },
+  shot() { play(bank.shot, { gain: .55, wet: .3, rate: randFloat(.96, 1.04) }); },
   hit(position, count) {
-    play(bank.hitImpact, { position, wet: .5, rate: rand(.95, 1.05) });
+    play(bank.hitImpact, { position, wet: .5, rate: randFloat(.95, 1.05) });
     play([bank.reward[count - 1]], { gain: .55, wet: .35, delay: .12 });
   },
-  ground(position) { play(bank.ground, { position, gain: 1.2, wet: .4, rate: rand(.9, 1.1) }); },
-  deflect(position) { play(bank.deflect, { position, gain: .9, wet: .45, rate: rand(.92, 1.08) }); },
+  ground(position) { play(bank.ground, { position, gain: 1.2, wet: .4, rate: randFloat(.9, 1.1) }); },
+  deflect(position) { play(bank.deflect, { position, gain: .9, wet: .45, rate: randFloat(.92, 1.08) }); },
   miss(position) {
     play(bank.denied, { gain: .45, wet: .15, delay: .1 });
     play(bank.reveal, { position, gain: .8, wet: .4, delay: .45 });
   },
   eyes(closing) {
     const g = new GainNode(ac, { gain: 1 }); out(g, .3);
-    noiseBurst(.25, .12, g, { filter: 'lowpass', freq: closing ? 1800 : 300, sweepTo: closing ? 300 : 1800 });
+    hiss(ac, g, { t: ac.currentTime, type: 'lowpass', f: closing ? 1800 : 300, to: closing ? 300 : 1800, peak: .12, decay: .25 });
   },
   levelUp() { play(bank.levelUp, { gain: .7, wet: .4, delay: .3 }); },
   win() { play(bank.win, { gain: .75, wet: .5, delay: .3 }); },
@@ -683,7 +656,6 @@ const sfx = {
 
 // ---------- Game ----------
 let generation = 0, level = 0, firstLevel = 0, target = 0, decoy = 1, hits = 0, shots = 0, levelStart = 0, seconds = 0, status = '', finished = true, results = [];
-const v = new THREE.Vector3();
 function targetPosition() { return cubes[target].getWorldPosition(v); }
 
 function pickTarget() {
@@ -752,15 +724,10 @@ function startLevel(i) {
   announce('Niveau ' + (i + 1), LEVELS[i].name, LEVELS[i].hint); refresh();
 }
 
-function saveBest(i, time, shotCount) {
-  const best = bestOf(i), record = !best || time < best.time;
-  if (record) localStorage.setItem('tir-aveugle.best.' + i, JSON.stringify({ time, shots: shotCount }));
-  return record;
-}
-
 function finishLevel() {
-  const time = Math.round((performance.now() - levelStart) / 1000);
-  results.push({ time, shots, record: saveBest(level, time, shots) });
+  const time = Math.round((performance.now() - levelStart) / 1000), best = bestOf(level), record = !best || time < best.time;
+  if (record) localStorage.setItem('tir-aveugle.best.' + level, JSON.stringify({ time, shots }));
+  results.push({ time, shots, record });
   if (level + 1 < LEVELS.length) { sfx.levelUp(); startLevel(level + 1); return; }
   finished = true; sfx.win(); document.exitPointerLock(); showResults();
   announce('Parcours terminé', 'Bravo', 'Gâchette pour rejouer');
@@ -769,10 +736,8 @@ function finishLevel() {
 let missGlow = 0, missCube = null;
 
 const GRAVITY = 6, SLUG_SPEED = 70;
-const softDot = canvasTexture(64, 64, ctx => {
-  const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, '#fff'); g.addColorStop(1, 'rgba(255,255,255,0)');
-  ctx.fillStyle = g; ctx.fillRect(0, 0, 64, 64);
-});
+const cycle = items => { let i = 0; return () => items[i++ % items.length]; };
+const softDot = radial(64, [[0, '#fff'], [1, 'rgba(255,255,255,0)']]);
 // All particles share one instanced draw. Premultiplied output lets additive sparks and alpha-blended dust mix in it.
 const particles = [...Array(64)].map(() => ({ position: new THREE.Vector3(), velocity: new THREE.Vector3(), color: new THREE.Color(), age: 1, life: 0 }));
 const sparkGeo = new THREE.InstancedBufferGeometry().copy(new THREE.PlaneGeometry(1, 1));
@@ -785,9 +750,9 @@ const sparks = new THREE.Mesh(sparkGeo, new THREE.ShaderMaterial({
   fragmentShader: 'uniform sampler2D map; varying vec4 vTint; varying vec2 vUv; void main() { gl_FragColor = vTint * texture2D(map, vUv).a; }',
 }));
 sparks.frustumCulled = false; scene.add(sparks);
-let nextParticle = 0;
+const nextParticle = cycle(particles);
 function emit(position, { color, size, life, grow = 0, gravity = 0, additive = false, opacity = 1, spread = 0, lift = 0, push }) {
-  const p = particles[nextParticle++ % particles.length];
+  const p = nextParticle();
   p.velocity.randomDirection().multiplyScalar(spread); p.velocity.y = Math.abs(p.velocity.y) + lift;
   if (push) p.velocity.add(push);
   p.position.copy(position); p.color.set(color).convertLinearToSRGB(); Object.assign(p, { size, life, grow, gravity, opacity, additive, age: 0 });
@@ -799,9 +764,9 @@ const slugs = [...Array(4)].map(() => {
   const slug = new THREE.Mesh(slugGeo, slugMat), head = sprite(softDot, { color: 0xffe2b0, depthWrite: false, blending: THREE.AdditiveBlending });
   head.scale.setScalar(.35); slug.add(head); slug.visible = slug.frustumCulled = false; scene.add(slug); return slug;
 });
-let nextSlug = 0;
+const nextSlug = cycle(slugs);
 function launch(from, to, onArrive) {
-  const slug = slugs[nextSlug++ % slugs.length];
+  const slug = nextSlug();
   slug.position.copy(from); slug.lookAt(to); slug.userData = { onArrive, generation, left: from.distanceTo(to), flown: 0 }; slug.visible = true;
 }
 
@@ -809,12 +774,22 @@ const scorches = [...Array(6)].map(() => {
   const mark = new THREE.Mesh(new THREE.PlaneGeometry(.7, .7).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: softDot, color: 0x0a0604, transparent: true, depthWrite: false, opacity: 0 }));
   scene.add(mark); return mark;
 });
-let nextScorch = 0;
+const nextScorch = cycle(scorches);
 function impact(point) {
-  const mark = scorches[nextScorch++ % scorches.length]; mark.position.copy(point).y += .025; mark.material.opacity = .85;
+  const mark = nextScorch(); mark.position.copy(point).y += .025; mark.material.opacity = .85;
   // No air: dust and sparks fly on ballistic arcs instead of billowing.
   for (let i = 0; i < 6; i++) emit(point, { color: 0xc9955c, size: .25, life: .9, grow: 2.5, gravity: 2, opacity: .5, spread: 1.2, lift: 1.6 });
   for (let i = 0; i < 8; i++) emit(point, { color: 0xffc680, size: .05, life: .45, gravity: GRAVITY, additive: true, spread: 3, lift: 2.5 });
+}
+
+// Debris and spent cells: ballistic, tumbling, bouncing on the terrain with friction, a puff of dust on first contact.
+const makeBit = (radius, body) => ({ position: body?.position ?? new THREE.Vector3(), quaternion: body?.quaternion ?? new THREE.Quaternion(), velocity: new THREE.Vector3(), axis: new THREE.Vector3(), radius, size: 1 });
+function tumble(bit, dt) {
+  bit.velocity.y -= GRAVITY * dt; bit.position.addScaledVector(bit.velocity, dt); bit.quaternion.premultiply(spinStep.setFromAxisAngle(bit.axis, bit.rate * dt));
+  const floor = height(bit.position.x, bit.position.z) + bit.radius * bit.size;
+  if (bit.position.y > floor) return;
+  if (!bit.landed) { bit.landed = true; emit(bit.position, { color: 0xc9955c, size: .15, life: .7, grow: 3, gravity: 2, opacity: .45, spread: .6, lift: .8 }); }
+  bit.position.y = floor; bit.velocity.multiplyScalar(.65).y *= -.6; bit.rate *= .5;
 }
 
 const darkMat = new THREE.MeshStandardMaterial({ envMap, color: 0x1b1d21, metalness: .5, roughness: .55 }), gunMat = armorMat.clone();
@@ -837,13 +812,13 @@ function makeWeapon() {
 }
 const casings = [...Array(6)].map(() => {
   const casing = new THREE.Mesh(cellGeo, spentMat); casing.visible = false; casing.castShadow = true;
-  casing.userData = { velocity: new THREE.Vector3(), spin: new THREE.Vector3() }; scene.add(casing); return casing;
+  casing.userData = makeBit(.02, casing); scene.add(casing); return casing;
 });
-let nextCasing = 0;
+const nextCasing = cycle(casings);
 function eject(weapon) {
-  const casing = casings[nextCasing++ % casings.length], u = casing.userData;
+  const casing = nextCasing(), u = casing.userData;
   weapon.cell.getWorldPosition(casing.position); weapon.group.getWorldQuaternion(casing.quaternion);
-  u.velocity.set(rand(1.2, 1.8), rand(1.4, 2), rand(-.2, .4)).applyQuaternion(casing.quaternion); u.spin.set(rand(-9, 9), 0, rand(-9, 9)); casing.visible = true;
+  u.velocity.set(randFloat(1.2, 1.8), randFloat(1.4, 2), randFloat(-.2, .4)).applyQuaternion(casing.quaternion); u.axis.randomDirection(); u.rate = randFloat(5, 12); u.landed = false; casing.visible = true;
   for (let i = 0; i < 3; i++) emit(casing.position, { color: 0xffffff, size: .06, life: .5, grow: 7, opacity: .22, spread: .25, push: u.velocity.clone().multiplyScalar(.4) });
 }
 // Timed to the shot sound: crack at 0, reload clunks at .28 and .4 s, charge whine from .5 to 1 s.
@@ -866,7 +841,7 @@ let flashAge = 1, lagYaw = 0, lagPitch = 0, lastYaw = 0, lastPitch = 0;
 // A hit shatters the cube into its eight armour blocks plus shards and hot fragments. One fixed pool: a second blast reuses it.
 function makeDebris(geo, mat, count, radius) {
   const set = new THREE.InstancedMesh(geo, mat, count); set.visible = set.frustumCulled = false; set.castShadow = true;
-  set.userData.bits = [...Array(count)].map(() => ({ position: new THREE.Vector3(), velocity: new THREE.Vector3(), quaternion: new THREE.Quaternion(), axis: new THREE.Vector3(), radius }));
+  set.userData.bits = [...Array(count)].map(() => makeBit(radius));
   scene.add(set); return set;
 }
 const hotMat = new THREE.MeshStandardMaterial({ color: 0x2a1404, emissive: 0xffb547 }), shardGeo = new THREE.TetrahedronGeometry(.07);
@@ -875,15 +850,14 @@ const shock = sprite(canvasTexture(128, 128, ctx => {
   ctx.strokeStyle = ctx.shadowColor = '#ffc680'; ctx.shadowBlur = 8; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(64, 64, 52, 0, 7); ctx.stroke();
 }), { opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending });
 scene.add(shock);
-const spinStep = new THREE.Quaternion();
 let blastAge = 9;
 function explode(center, orientation) {
   blastAge = flashAge = 0; flashLight.position.copy(center); shock.position.copy(center);
   emit(center, { color: 0xffe2b0, size: 1.8, life: .12, additive: true }); emit(center, { color: 0xff9a40, size: .7, life: .4, grow: 5, additive: true });
   debris.forEach(set => set.userData.bits.forEach((bit, i) => {
-    bit.axis.randomDirection(); bit.rate = rand(3, 12); bit.landed = false; bit.quaternion.copy(orientation);
-    if (set === plates) { bit.size = 1; bit.position.copy(CORNERS[i]).applyQuaternion(orientation); bit.velocity.copy(bit.position).normalize().multiplyScalar(rand(2, 4)); bit.position.add(center); }
-    else { bit.size = rand(.5, 1.4); bit.velocity.randomDirection().multiplyScalar(rand(3, 7)); bit.position.copy(center); }
+    bit.axis.randomDirection(); bit.rate = randFloat(3, 12); bit.landed = false; bit.quaternion.copy(orientation);
+    if (set === plates) { bit.size = 1; bit.position.copy(CORNERS[i]).applyQuaternion(orientation); bit.velocity.copy(bit.position).normalize().multiplyScalar(randFloat(2, 4)); bit.position.add(center); }
+    else { bit.size = randFloat(.5, 1.4); bit.velocity.randomDirection().multiplyScalar(randFloat(3, 7)); bit.position.copy(center); }
     bit.velocity.y += 1;
   }));
 }
@@ -906,18 +880,17 @@ const shieldMat = new THREE.ShaderMaterial({
     }`,
 });
 shieldMat.uniforms.hex.value.wrapS = shieldMat.uniforms.hex.value.wrapT = THREE.RepeatWrapping;
-const shield = new THREE.Mesh(new THREE.SphereGeometry(.64, 24, 16), shieldMat), UP = new THREE.Vector3(0, 1, 0);
+const shield = new THREE.Mesh(new THREE.SphereGeometry(.64, 24, 16), shieldMat);
 scene.add(shield);
 function deflect(cube, point, incoming) {
   const bounce = incoming.clone().reflect(w.randomDirection().multiplyScalar(.6).sub(incoming).normalize());
   cube.add(shield); shieldMat.uniforms.impact.value.copy(cube.worldToLocal(w.copy(point))).normalize(); shieldMat.uniforms.age.value = 0;
-  cube.userData.jolt = 0; cube.userData.push.copy(incoming).applyAxisAngle(UP, -carousel.rotation.y);
+  cube.userData.jolt = 0; cube.userData.push.copy(incoming).applyAxisAngle(THREE.Object3D.DEFAULT_UP, -carousel.rotation.y);
   emit(point, { color: 0xbff4ff, size: .6, life: .1, additive: true });
   for (let i = 0; i < 10; i++) emit(point, { color: i % 2 ? 0xbff4ff : 0xffe2b0, size: .05, life: .5, gravity: GRAVITY, additive: true, spread: 2.5, push: bounce.clone().multiplyScalar(2) });
-  launch(point, point.clone().addScaledVector(bounce, rand(5, 9))); sfx.deflect(point);
+  launch(point, point.clone().addScaledVector(bounce, randFloat(5, 9))); sfx.deflect(point);
 }
 
-const origin = new THREE.Vector3(), dir = new THREE.Vector3(), q = new THREE.Quaternion(), w = new THREE.Vector3();
 function shoot(obj) {
   if (!ac || !bank.ambience) return;
   if (finished) { if (bannerTime > 0 || !results.length) return; startGame(firstLevel); return; }
@@ -932,7 +905,7 @@ function shoot(obj) {
   // The closest cube to the aim line wins, so neighbours never both count.
   let best = -1, bestAngle = Infinity;
   cubes.forEach((c, i) => { const a = dir.angleTo(c.getWorldPosition(w).sub(origin)); if (a < bestAngle) { bestAngle = a; best = i; } });
-  const pos = targetPosition().clone(), hit = best === target && bestAngle < LEVELS[level].tol * DEG;
+  const pos = targetPosition().clone(), hit = best === target && bestAngle < LEVELS[level].tol * DEG2RAD;
 
   if (hit) {
     const cube = cubes[target], count = ++hits, orientation = cube.getWorldQuaternion(new THREE.Quaternion());
@@ -970,7 +943,7 @@ dom.addEventListener('pointerdown', e => { dragged = 0; if (!document.pointerLoc
 dom.addEventListener('pointermove', e => {
   if (renderer.xr.isPresenting || (document.pointerLockElement !== dom && !dom.hasPointerCapture(e.pointerId))) return;
   dragged += Math.abs(e.movementX) + Math.abs(e.movementY);
-  cam.rotation.y -= e.movementX * .003; cam.rotation.x = Math.max(-1.2, Math.min(1.2, cam.rotation.x - e.movementY * .003));
+  cam.rotation.y -= e.movementX * .003; cam.rotation.x = clamp(cam.rotation.x - e.movementY * .003, -1.2, 1.2);
 });
 dom.addEventListener('pointerup', () => {
   if (renderer.xr.isPresenting || !ac) return;
@@ -990,7 +963,7 @@ addEventListener('keyup', e => { if (e.code === 'Space') eyesKey = false; });
 addEventListener('blur', () => eyesKey = false);
 
 // ---------- Loop ----------
-const head = new THREE.Vector3(), forward = new THREE.Vector3(), up = new THREE.Vector3(); let last = 0;
+let last = 0;
 renderer.setAnimationLoop(ms => {
   const dt = Math.min((ms - last) / 1000, .05); last = ms;
   const closed = !finished && (eyesKey || hands.some(c => c.userData.squeeze));
@@ -1011,13 +984,7 @@ renderer.setAnimationLoop(ms => {
   debris.forEach(set => {
     if (!(set.visible = shrink > 0)) return;
     set.userData.bits.forEach((bit, i) => {
-      bit.velocity.y -= GRAVITY * dt; bit.position.addScaledVector(bit.velocity, dt); bit.quaternion.premultiply(spinStep.setFromAxisAngle(bit.axis, bit.rate * dt));
-      const floor = height(bit.position.x, bit.position.z) + bit.radius * bit.size;
-      if (bit.position.y < floor) {
-        if (!bit.landed) { bit.landed = true; emit(bit.position, { color: 0xc9955c, size: .15, life: .7, grow: 3, gravity: 2, opacity: .45, spread: .6, lift: .8 }); }
-        bit.position.y = floor; bit.velocity.multiplyScalar(.65).y *= -.6; bit.rate *= .5;
-      }
-      set.setMatrixAt(i, glowMatrix.compose(bit.position, bit.quaternion, w.setScalar(bit.size * shrink)));
+      tumble(bit, dt); set.setMatrixAt(i, matrix.compose(bit.position, bit.quaternion, w.setScalar(bit.size * shrink)));
     });
     set.instanceMatrix.needsUpdate = true;
   });
@@ -1027,8 +994,8 @@ renderer.setAnimationLoop(ms => {
     u.jolt += dt; c.position.copy(u.home).addScaledVector(u.push, .06 * Math.exp(-u.jolt * 8) * Math.cos(u.jolt * 25));
     c.rotation.y += dt * .5; c.children[0].material.color.setRGB(1, .46 * (1 - m) + 1 - back, .06 * (1 - m) + 1 - back).multiplyScalar(u.jolt < .35 && Math.sin(u.jolt * 90) > 0 ? .25 : 1);
     c.visible = back > 0; c.scale.setScalar(back * (1 + .25 * Math.sin(back * Math.PI)));
-    c.getWorldPosition(w); underglow.setMatrixAt(i, glowMatrix.makeScale(1.1 + w.y * .3, 1, 1.1 + w.y * .3).setPosition(w.x, 0, w.z));
-    underglow.setColorAt(i, sand.setRGB(1 + m * 2, .46 * (1 - m), .06 * (1 - m)).multiplyScalar(.4 * back / (1 + w.y)));
+    c.getWorldPosition(w); underglow.setMatrixAt(i, matrix.makeScale(1.1 + w.y * .3, 1, 1.1 + w.y * .3).setPosition(w.x, 0, w.z));
+    underglow.setColorAt(i, tint.setRGB(1 + m * 2, .46 * (1 - m), .06 * (1 - m)).multiplyScalar(.4 * back / (1 + w.y)));
   });
   underglow.count = cubes.length; underglow.instanceMatrix.needsUpdate = underglow.instanceColor.needsUpdate = true;
   panel.visible = renderer.xr.isPresenting; clockFace.visible = panel.visible && !finished;
@@ -1039,7 +1006,7 @@ renderer.setAnimationLoop(ms => {
   lastYaw = cam.rotation.y; lastPitch = cam.rotation.x;
   holder.position.copy(head); holder.quaternion.copy(q);
   view.group.position.set(.15 + Math.sin(ms / 1100) * .004, -.15 + Math.sin(ms / 550) * .004, -.42);
-  view.group.rotation.set(THREE.MathUtils.clamp(-lagPitch, -.12, .12), .05 + THREE.MathUtils.clamp(-lagYaw, -.15, .15), 0);
+  view.group.rotation.set(clamp(-lagPitch, -.12, .12), .05 + clamp(-lagYaw, -.15, .15), 0);
   weapons.forEach(weapon => animateWeapon(weapon, dt, dim));
   sparks.visible = false;
   particles.forEach((p, i) => {
@@ -1055,12 +1022,7 @@ renderer.setAnimationLoop(ms => {
     slug.translateZ(step); u.left -= step; u.flown += step; slug.scale.z = Math.min(u.flown, 5) + .01;
     if (u.left <= 0) { slug.visible = false; if (u.generation === generation) u.onArrive?.(); }
   });
-  casings.forEach(casing => {
-    if (!casing.visible) return;
-    const u = casing.userData;
-    u.velocity.y -= GRAVITY * dt; casing.position.addScaledVector(u.velocity, dt); casing.rotation.x += u.spin.x * dt; casing.rotation.z += u.spin.z * dt;
-    if (casing.position.y < .02) { casing.position.y = .02; u.velocity.multiplyScalar(.6).y *= -.7; u.spin.multiplyScalar(.5); }
-  });
+  casings.forEach(casing => casing.visible && tumble(casing.userData, dt));
   scorches.forEach(mark => { mark.material.opacity = Math.max(mark.material.opacity - dt / 8, 0); mark.visible = mark.material.opacity > 0; });
   const spin = finished ? .05 : LEVELS[level].spin;
   if (spin) carousel.rotation.y += dt * spin;
