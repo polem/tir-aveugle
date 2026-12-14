@@ -218,9 +218,18 @@ const AMBER = '#ffb547', BONE = '#efe6d3', MISS = '#ff6b5e', FONT = '"Bricolage 
 // ---------- Scene ----------
 const coarse = matchMedia('(pointer: coarse)').matches;
 const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, coarse ? 2 : 1.5)); renderer.setSize(innerWidth, innerHeight); renderer.xr.enabled = true;
+// Dynamic resolution: the pixel ratio drops while frames run late and climbs back once they are comfortably on time.
+const maxRatio = Math.min(devicePixelRatio, coarse ? 2 : 1.5);
+let pixelRatio = maxRatio, slowFor = 0, fastFor = 0;
+function pace(dt) {
+  if (renderer.xr.isPresenting) return;
+  slowFor = dt > 1 / 45 ? slowFor + dt : 0; fastFor = dt < 1 / 58 ? fastFor + dt : 0;
+  const next = slowFor > .5 ? Math.max(pixelRatio - .25, .75) : fastFor > 4 ? Math.min(pixelRatio + .25, maxRatio) : pixelRatio;
+  if (next !== pixelRatio) { pixelRatio = next; slowFor = fastFor = 0; renderer.setPixelRatio(pixelRatio); }
+}
+renderer.setPixelRatio(pixelRatio); renderer.setSize(innerWidth, innerHeight); renderer.xr.enabled = true;
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.15;
-renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; document.body.appendChild(renderer.domElement);
+renderer.shadowMap.enabled = true; renderer.shadowMap.autoUpdate = false; renderer.shadowMap.type = THREE.PCFShadowMap; document.body.appendChild(renderer.domElement);
 const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(75, innerWidth / innerHeight, .05, 400);
 cam.position.y = 1.6; cam.rotation.order = 'YXZ'; scene.add(cam);
 addEventListener('resize', () => {
@@ -944,9 +953,11 @@ function initMusic() {
   echo.connect(filter(ac, echoTone, { type: 'highpass', f: 400 })); feedback.connect(echo);
   echo.connect(bus(.25, lowpass, .3));
   const send = (level, source) => source.connect(bus(level, echo));
+  // Detuned voices share one left and one right panner per destination instead of one each.
+  const sides = new Map(), side = (dest, x) => { if (!sides.has(dest)) sides.set(dest, [pan(ac, dest, -.6), pan(ac, dest, .6)]); return sides.get(dest)[x > 0 ? 1 : 0]; };
   const oscillators = (type, notes, dest, detunes) => notes.flatMap(m => detunes.map(detune => {
     const o = new OscillatorNode(ac, { type, frequency: hz(m), detune });
-    o.connect(detunes.length > 1 ? pan(ac, dest, Math.sign(detune) * .6) : dest); o.start(); return o;
+    o.connect(detunes.length > 1 ? side(dest, detune) : dest); o.start(); return o;
   }));
   // Drone on the root under a slowly drifting resonant filter; the ring-modulated top only in the sparse sections.
   const calm = new GainNode(ac); calm.connect(pump);
@@ -1851,8 +1862,12 @@ addEventListener('blur', () => eyesKey = false);
 
 // ---------- Loop ----------
 let last = 0;
+let frame = 0;
 renderer.setAnimationLoop(ms => {
   const dt = Math.min((ms - last) / 1000, .05); last = ms;
+  pace(dt);
+  // The sun never moves and the drones move slowly: the shadow map only needs every other frame.
+  renderer.shadowMap.needsUpdate = ++frame % 2 === 0;
   const closed = !finished && (eyesKey || eyesLatched || hands.some(c => c.userData.squeeze));
   if (closed !== eyesWereClosed) { document.body.classList.toggle('listening', closed); eyesButton.textContent = closed ? 'Rouvrir les yeux' : 'Fermer les yeux'; sfx.eyes(closed); navigator.vibrate?.(8); }
   eyesWereClosed = closed;
