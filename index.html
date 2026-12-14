@@ -98,7 +98,7 @@ td:last-child{width:5em;font-size:.82rem;color:var(--amber)}
 <main id="menu">
 <div>
 <h1 id="title" aria-label="Tir à l'oreille"></h1>
-<p class="pitch">Des cubes identiques, un seul sonne. Fermez les yeux pour l'entendre, tournez-vous vers lui et tirez. Cinq cibles par niveau.</p>
+<p class="pitch">Des drones identiques, un seul sonne. Fermez les yeux pour l'entendre, tournez-vous vers lui et tirez. Cinq cibles par niveau.</p>
 <p class="phones"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="2.5" y="14" width="4.5" height="7" rx="1.5"/><rect x="17" y="14" width="4.5" height="7" rx="1.5"/></svg>Mettez un casque audio : sans lui, impossible de situer le son.</p>
 <dl>
 <dt class="desk">Ordinateur</dt><dd class="desk">souris pour viser, clic pour tirer, Espace maintenu pour fermer les yeux</dd>
@@ -135,7 +135,6 @@ td:last-child{width:5em;font-size:.82rem;color:var(--amber)}
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 <script type="module">
 import * as THREE from 'three';
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { ImprovedNoise } from 'three/addons/math/ImprovedNoise.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -156,8 +155,8 @@ const LEVELS = [
   { name: 'Hauteurs', hint: 'En haut, au milieu, en bas. Aigu = en haut', tol: 18, pitchCue: true, layout: ring(8, [3.5], MIXED_HEIGHTS) },
   { name: 'Sans filet', hint: 'Les hauteurs, sans la note pour aider', tol: 18, layout: ring(8, [3.5], MIXED_HEIGHTS) },
   { name: 'Profondeur', hint: 'Proches ou lointains : écoutez le volume', tol: 16, layout: ring(10, [2.5, 6.5], [1.6, 1, 2.2]) },
-  { name: 'Carrousel', hint: 'Les cubes tournent autour de vous', tol: 18, spin: .25, layout: ring(8, [4.5], [1.6]) },
-  { name: 'Leurre', hint: 'Un faux cube joue la cymbale à contretemps', tol: 18, decoy: true, layout: ring(8, [4], [1.6]) },
+  { name: 'Carrousel', hint: 'Les drones tournent autour de vous', tol: 18, spin: .25, layout: ring(8, [4.5], [1.6]) },
+  { name: 'Leurre', hint: 'Un faux drone joue la cymbale à contretemps', tol: 18, decoy: true, layout: ring(8, [4], [1.6]) },
   { name: 'Final', hint: 'Tout à la fois', tol: 15, spin: .15, decoy: true, layout: ring(12, [3, 5.5], MIXED_HEIGHTS) },
 ];
 const HITS_PER_LEVEL = 5;
@@ -650,21 +649,54 @@ const armor = bumpMaps(256, 3, ctx => {
   [52, 204].forEach(x => [52, 204].forEach(y => { ctx.beginPath(); ctx.arc(x, y, 5, 0, 7); ctx.fill(); }));
   ctx.fillStyle = '#c8c8c8'; ctx.fillRect(70, 62, 116, 60);
 });
-const armorMat = new THREE.MeshStandardMaterial({ envMap, color: 0xb4bac4, metalness: .85, roughness: .8, roughnessMap: armor.relief, normalMap: armor.normal });
-// Eight armour blocks around a glowing core: the light shows through the slits between them.
-const blockGeo = new RoundedBoxGeometry(.35, .35, .35, 2, .035);
-const CORNERS = [-1, 1].flatMap(x => [-1, 1].flatMap(y => [-1, 1].map(z => new THREE.Vector3(x, y, z).multiplyScalar(.225))));
-const cubeGeo = mergeGeometries(CORNERS.map(corner => blockGeo.clone().translate(corner.x, corner.y, corner.z)));
-const coreGeo = new THREE.BoxGeometry(.68, .68, .68);
+// Training drones: two brushed hemispheres over a glowing core that shows through the equatorial gap, one scanner eye, ports, a mast and a thruster.
+const HULL = .38, hull = bumpMaps(coarse ? 256 : 512, 2, ctx => {
+  ctx.scale(ctx.canvas.width / 256, ctx.canvas.width / 256); ctx.fillStyle = '#b4b4b4'; ctx.fillRect(0, 0, 256, 256);
+  [[0, 50, 4, '#c8c8c8'], [50, 106, 6, '#a2a2a2'], [150, 206, 6, '#c8c8c8'], [206, 256, 4, '#a2a2a2']].forEach(([top, bottom, panels, alt], row) => {
+    for (let i = 0; i < panels; i++) {
+      const x = (i + row * .37) * 256 / panels;
+      if (i % 3 === row % 2) { ctx.fillStyle = alt; ctx.fillRect(x, top, 256 / panels, bottom - top); ctx.fillRect(x - 256, top, 256 / panels, bottom - top); }
+      ctx.fillStyle = '#303030'; ctx.fillRect(x % 256 - 1, top, 2, bottom - top);
+      [top + 7, bottom - 7].forEach(y => [5, -5].forEach(dx => { ctx.beginPath(); ctx.arc((x + dx + 256) % 256, y, 1.3, 0, 7); ctx.fill(); }));
+    }
+    ctx.fillStyle = '#303030'; ctx.fillRect(0, bottom - 1, 256, 2);
+  });
+  for (let y = 0; y < 256; y++) { ctx.fillStyle = `rgba(${Math.random() < .5 ? '0,0,0' : '255,255,255'},.06)`; ctx.fillRect(0, y, 256, 1); }
+  ctx.fillStyle = '#2a2a2a'; ctx.fillRect(0, 112, 256, 32);
+});
+const hullMat = new THREE.MeshStandardMaterial({ envMap, color: 0xdfe5ee, metalness: .9, roughness: .5, map: hull.relief, roughnessMap: hull.relief, normalMap: hull.normal, side: THREE.DoubleSide });
+// A partial sphere keeps the UVs of the whole one, so every piece of hull samples the same panels.
+function hullCap(from, to, segments = 32, sweep = Math.PI * 2) {
+  const geo = new THREE.SphereGeometry(HULL, segments, 8, 0, sweep, from, to - from), uv = geo.attributes.uv;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * sweep / (Math.PI * 2), 1 - (from + (1 - uv.getY(i)) * (to - from)) / Math.PI);
+  return geo;
+}
+// Fittings sample the dark equatorial band of the hull texture instead of paying for a second material.
+const trim = geo => { geo.attributes.uv.array.fill(.5); return geo; };
+const onHull = (geo, lat, lon, r = HULL) => geo.translate(0, 0, r).rotateX(-lat * DEG2RAD).rotateY(lon * DEG2RAD);
+const PORTS = [[-38, 60], [-38, 180], [-38, 300], [44, 125], [44, 235]], MAST = new THREE.Vector3(0, HULL + .2, 0).applyAxisAngle(new THREE.Vector3(1, 0, 0), -.4);
+const droneGeo = mergeGeometries([hullCap(0, Math.PI / 2 - .06), hullCap(Math.PI / 2 + .06, Math.PI),
+  ...[onHull(new THREE.TorusGeometry(.085, .02, 6, 20), 18, 0), onHull(new THREE.CircleGeometry(.032, 12), 18, 0, HULL + .008),
+    ...PORTS.map(([lat, lon]) => onHull(new THREE.TorusGeometry(.045, .013, 6, 14), lat, lon)),
+    ...[0, 120, 240].map(lon => onHull(new THREE.BoxGeometry(.014, .11, .1), -58, lon, HULL + .02)),
+    new THREE.CylinderGeometry(.005, .011, .22, 5).translate(0, HULL + .09, 0).rotateX(-.4), new THREE.CylinderGeometry(.014, .02, .07, 6).translate(0, HULL + .02, 0).rotateX(-.4).rotateY(2.2),
+    new THREE.CylinderGeometry(.115, .075, .08, 16, 1, true).translate(0, -HULL, 0)].map(trim)]);
+const coreGeo = mergeGeometries([new THREE.SphereGeometry(HULL - .035, 20, 12), onHull(new THREE.CircleGeometry(.078, 16), 18, 0, HULL + .004),
+  ...PORTS.map(([lat, lon]) => onHull(new THREE.CircleGeometry(.04, 12), lat, lon, HULL + .003)),
+  new THREE.SphereGeometry(.016, 6, 4).translate(MAST.x, MAST.y, MAST.z), new THREE.CircleGeometry(.085, 16).rotateX(Math.PI / 2).translate(0, -HULL - .02, 0)]);
+// A hit breaks the hull into its eight octants.
+const DIAGONAL = new THREE.Vector3(-1, 1, 1).normalize(), plateGeo = hullCap(0, Math.PI / 2, 6, Math.PI / 2).translate(.19, -.19, -.19);
+const CORNERS = [-1, 1].flatMap(x => [-1, 1].flatMap(y => [-1, 1].map(z => new THREE.Vector3(x, y, z).multiplyScalar(.19))));
 const underglow = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
   map: radial(128, [[0, 'rgba(255,255,255,.5)'], [.55, 'rgba(255,255,255,.12)'], [.8, 'rgba(255,255,255,.45)'], [1, 'rgba(255,255,255,0)']]) }), 12);
 underglow.frustumCulled = false; underglow.position.y = .03; scene.add(underglow);
 let cubes = [];
+const heading = beat => Math.sin(beat * 91.7) * .8;
 function buildCubes(layout) {
   cubes.forEach(c => { carousel.remove(c); c.children[0].material.dispose(); });
   carousel.rotation.y = 0;
   cubes = layout.map(p => {
-    const c = new THREE.Mesh(cubeGeo, armorMat), core = new THREE.Mesh(coreGeo, new THREE.MeshBasicMaterial({ toneMapped: false }));
+    const c = new THREE.Mesh(droneGeo, hullMat), core = new THREE.Mesh(coreGeo, new THREE.MeshBasicMaterial({ toneMapped: false }));
     c.castShadow = c.receiveShadow = core.castShadow = true; c.userData = { gone: 9, jolt: 9, home: p, push: new THREE.Vector3() }; c.add(core); c.position.copy(p); carousel.add(c); return c;
   });
 }
@@ -1438,7 +1470,7 @@ function setWorld(next) {
   stars.geometry.setDrawRange(0, starCount); stars.material.size = starSize; stars.material.color.set(starColor);
   land.scale.y = world.relief; paintGround(); ground.material.roughness = world.roughness;
   rockMat.color.set(world.rock); pebbles.material.color.set(world.rock); rockMat.roughness = world.rockRoughness; pad.material.color.set(world.pad);
-  [armorMat, gunMat, darkMat, spentMat].forEach(metal => metal.envMap = world.envMap);
+  [hullMat, gunMat, darkMat, spentMat].forEach(metal => metal.envMap = world.envMap);
   paintSky(world.sky); scene.fog.color.set(world.fog[0]); scene.fog.density = world.fog[1]; land.visible = world.land !== false;
   const { map, color = 0, level = 0 } = world.glow ?? {};
   ground.material.emissiveMap = map ? world.glowMap ??= GLOW[map]() : noGlow; ground.material.emissive.set(color); ground.material.emissiveIntensity = level;
@@ -1521,8 +1553,7 @@ function tumble(bit, dt) {
   bit.position.y = floor; bit.velocity.multiplyScalar(.65).y *= -.6; bit.rate *= .5;
 }
 
-const darkMat = new THREE.MeshStandardMaterial({ envMap, color: 0x1b1d21, metalness: .5, roughness: .55 }), gunMat = armorMat.clone();
-gunMat.color.set(0x50555e); gunMat.metalness = .7;
+const darkMat = new THREE.MeshStandardMaterial({ envMap, color: 0x1b1d21, metalness: .5, roughness: .55 }), gunMat = new THREE.MeshStandardMaterial({ envMap, color: 0x50555e, metalness: .7, roughness: .8, roughnessMap: armor.relief, normalMap: armor.normal });
 const spentMat = new THREE.MeshStandardMaterial({ envMap, color: 0x3a3d44, metalness: .8, roughness: .4, emissive: 0xff5a1f, emissiveIntensity: .5 });
 const box = (width, height, depth, x, y, z, tilt = 0) => new THREE.BoxGeometry(width, height, depth).rotateX(tilt).translate(x, y, z);
 const tube = (radius, length, x, y, z) => new THREE.CylinderGeometry(radius, radius, length, 12).rotateX(Math.PI / 2).translate(x, y, z);
@@ -1567,14 +1598,14 @@ viewFlash.position.z = .15; view.muzzle.add(viewFlash);
 viewFill.position.set(-1, .6, 1); holder.add(view.group, viewFill, viewFill.target); viewScene.add(viewSun, viewBounce, holder); scene.add(flashLight); cam.userData.weapon = view; view.group.scale.setScalar(.8);
 let flashAge = 1, lagYaw = 0, lagPitch = 0, lastYaw = 0, lastPitch = 0;
 
-// A hit shatters the cube into its eight armour blocks plus shards and hot fragments. One fixed pool: a second blast reuses it.
+// A hit shatters the drone into its eight hull plates plus shards and hot fragments. One fixed pool: a second blast reuses it.
 function makeDebris(geo, mat, count, radius) {
   const set = new THREE.InstancedMesh(geo, mat, count); set.visible = set.frustumCulled = false; set.castShadow = true;
   set.userData.bits = [...Array(count)].map(() => makeBit(radius));
   scene.add(set); return set;
 }
 const hotMat = new THREE.MeshStandardMaterial({ color: 0x2a1404, emissive: 0xffb547 }), shardGeo = new THREE.TetrahedronGeometry(.07);
-const plates = makeDebris(blockGeo, armorMat, 8, .17), debris = [plates, makeDebris(shardGeo, armorMat, 14, .04), makeDebris(shardGeo, hotMat, 8, .04)];
+const plates = makeDebris(plateGeo, hullMat, 8, .17), debris = [plates, makeDebris(shardGeo, hullMat, 14, .04), makeDebris(shardGeo, hotMat, 8, .04)];
 const shock = sprite(canvasTexture(128, 128, ctx => {
   ctx.strokeStyle = ctx.shadowColor = '#ffc680'; ctx.shadowBlur = 8; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(64, 64, 52, 0, 7); ctx.stroke();
 }), { opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending });
@@ -1585,7 +1616,7 @@ function explode(center, orientation) {
   emit(center, { color: 0xffe2b0, size: 1.8, life: .12, additive: true }); emit(center, { color: 0xff9a40, size: .7, life: .4, grow: 5, additive: true });
   debris.forEach(set => set.userData.bits.forEach((bit, i) => {
     bit.axis.randomDirection(); bit.rate = randFloat(3, 12); bit.landed = false; bit.quaternion.copy(orientation);
-    if (set === plates) { bit.size = 1; bit.position.copy(CORNERS[i]).applyQuaternion(orientation); bit.velocity.copy(bit.position).normalize().multiplyScalar(randFloat(2, 4)); bit.position.add(center); }
+    if (set === plates) { bit.size = 1; bit.quaternion.setFromUnitVectors(DIAGONAL, w.copy(CORNERS[i]).normalize()).premultiply(orientation); bit.position.copy(CORNERS[i]).applyQuaternion(orientation); bit.velocity.copy(bit.position).normalize().multiplyScalar(randFloat(2, 4)); bit.position.add(center); }
     else { bit.size = randFloat(.5, 1.4); bit.velocity.randomDirection().multiplyScalar(randFloat(3, 7)); bit.position.copy(center); }
     bit.velocity.y += 1;
   }));
@@ -1781,10 +1812,14 @@ renderer.setAnimationLoop(ms => {
     set.instanceMatrix.needsUpdate = true;
   });
   missGlow = Math.max(missGlow - dt / .8, 0);
+  const t = ms / 1000;
   cubes.forEach((c, i) => {
     const u = c.userData, m = c === missCube ? missGlow : 0, back = smooth(u.gone += dt, 1.6, 2);
-    u.jolt += dt; c.position.copy(u.home).addScaledVector(u.push, .06 * Math.exp(-u.jolt * 8) * Math.cos(u.jolt * 25));
-    c.rotation.y += dt * .5; c.children[0].material.color.setRGB(1, .46 * (1 - m) + 1 - back, .06 * (1 - m) + 1 - back).multiplyScalar(u.jolt < .35 && Math.sin(u.jolt * 90) > 0 ? .25 : 1);
+    u.jolt += dt; c.position.copy(u.home).addScaledVector(u.push, .06 * Math.exp(-u.jolt * 8) * Math.cos(u.jolt * 25)).y += .04 * Math.sin(t * 1.4 + i * 1.9);
+    // Hover, drift, and every few seconds a quick snap of the eye to a new heading, like a probe scanning.
+    const scan = t * .3 + i * .37, beat = Math.floor(scan);
+    c.rotation.set(.1 * Math.sin(t * .8 + i), t * .15 + i + heading(beat + i - 1) + (heading(beat + i) - heading(beat + i - 1)) * smooth(scan - beat, 0, .08), .08 * Math.sin(t * .63 + i * 2));
+    c.children[0].material.color.setRGB(1, .46 * (1 - m) + 1 - back, .06 * (1 - m) + 1 - back).multiplyScalar(u.jolt < .35 && Math.sin(u.jolt * 90) > 0 ? .25 : .85 + .15 * Math.sin(t * 2.3 + i));
     c.visible = back > 0; c.scale.setScalar(back * (1 + .25 * Math.sin(back * Math.PI)));
     c.getWorldPosition(w); underglow.setMatrixAt(i, matrix.makeScale(1.1 + w.y * .3, 1, 1.1 + w.y * .3).setPosition(w.x, 0, w.z));
     underglow.setColorAt(i, tint.setRGB(1 + m * 2, .46 * (1 - m), .06 * (1 - m)).multiplyScalar(.4 * back / (1 + w.y)));
