@@ -162,29 +162,41 @@ const LEVELS = [
 ];
 const HITS_PER_LEVEL = 5;
 
-// One airless world per level. ground: [base, dark patches, crater ejecta]. relief scales the terrain height, rocks included.
-// sun.size and twin.size are sprite sizes at 300 m; twin is a second disc or streak sharing the sun's light. body.at is the planet's position, body.rings a ring colour.
+// One place per level. ground: [base, dark patches, crater ejecta]; relief scales the terrain height, rocks included; land: false drops the terrain.
+// sky: gradient stops from the zenith (0) through the horizon (.5) to the nadir (1). fog: [colour, exp² density]. ambient: light falling from the sky. glow: emissive map of the ground.
+// sun.size and twin.size are sprite sizes at 300 m; twin is a second disc sharing the sun's light. body.at is the planet's position, body.rings a ring colour, body.daylit a planet seen through a lit sky.
 const WORLDS = [
-  { ground: [0xd9a066, 0xa8683a, 0xf0d2a4], roughness: 1, rock: 0xb07c54, rockRoughness: .95, pad: 0xe6c79c, dust: 0xc9955c, bounce: [0xb98250, 2.5], relief: 1, stars: [900, 1.5, 0xffffff],
-    sun: { color: 0xfff2dd, intensity: 9, dir: [.75, .4, -.52], size: 40 },
-    body: { at: [-150, 95, -200], size: 120, bands: ['#c9d3e6', '#8fa3c7', '#dfe3ea', '#6f86b3', '#aebbd6', '#8296c0', '#d3d9e6', '#7289b5'], rings: '#b9ae9c' } },
-  { ground: [0xa9a9a6, 0x6c6c70, 0xe2e2de], roughness: 1, rock: 0x7d7d80, rockRoughness: 1, pad: 0x23262c, dust: 0x9a9a98, bounce: [0x8d8d8d, 2.2], relief: .75, stars: [1600, 1.5, 0xffffff],
-    sun: { color: 0xffffff, intensity: 8.5, dir: [-.55, .6, .5], size: 34 },
-    body: { at: [90, 62, -230], size: 150, bands: ['#e9eef4', '#3c78b4', '#2c5f9e', '#3f8a78', '#2a5c9c', '#3a74b0', '#2f66a4', '#e4eaf2'], clouds: 'rgba(255,255,255,.75)' } },
-  { ground: [0x2b2629, 0x0e0c10, 0x6a3524], roughness: .5, rock: 0x17151a, rockRoughness: .3, pad: 0xff8a4a, dust: 0x4a3a38, bounce: [0x8a3018, 2.6], relief: 1.35, stars: [450, 1.5, 0xffc9a8],
+  // Desert at dusk.
+  { ground: [0xd9a066, 0xa8683a, 0xf0d2a4], roughness: 1, rock: 0xb07c54, rockRoughness: .95, pad: 0xe6c79c, dust: 0xc9955c, bounce: [0xb98250, 2.2], ambient: 0x3a2a5c, relief: 1, stars: [500, 1.5, 0xc8b8e0],
+    sky: [[0, '#0b0a24'], [.28, '#3b1d52'], [.42, '#b5475a'], [.5, '#ffac5e'], [.515, '#5a2c22'], [1, '#2a1410']], fog: [0xd98a5a, .0035],
+    sun: { color: 0xffb070, intensity: 8, dir: [.78, .26, -.5], size: 46 },
+    body: { at: [-150, 95, -200], size: 120, daylit: true, bands: ['#c9d3e6', '#8fa3c7', '#dfe3ea', '#6f86b3', '#aebbd6', '#8296c0', '#d3d9e6', '#7289b5'], rings: '#b9ae9c' } },
+  // Basalt plateau in the fog.
+  { ground: [0x4c5056, 0x2b2d32, 0x74787c], roughness: .85, rock: 0x3a3c42, rockRoughness: .8, pad: 0xc8d2d4, dust: 0x8a9092, bounce: [0x6a7074, 2.4], ambient: 0x8a9498, relief: .3, stars: [0, 1.5, 0xffffff],
+    sky: [[0, '#565e64'], [.35, '#7a8386'], [.5, '#8f989a'], [1, '#8f989a']], fog: [0x8f989a, .02],
+    sun: { color: 0xe8eef0, intensity: 4.5, dir: [-.55, .6, .5], size: 30 } },
+  // Lava field under a red giant.
+  { ground: [0x2b2629, 0x0e0c10, 0x6a3524], roughness: .5, rock: 0x17151a, rockRoughness: .3, pad: 0xff8a4a, dust: 0x4a3a38, bounce: [0x8a3018, 2.6], ambient: 0x3a0c06, relief: 1.35, stars: [250, 1.5, 0xffc9a8],
+    sky: [[0, '#0c0304'], [.3, '#2c0906'], [.46, '#8a2a10'], [.5, '#d05a1c'], [.51, '#3a1008'], [1, '#1a0604']], fog: [0x7a2810, .005], glow: { map: 'cracks', color: 0xff5a14, level: 1.8 },
     sun: { color: 0xff6a3a, intensity: 12, dir: [-.62, .34, -.7], size: 300 } },
-  { ground: [0xa8cdea, 0x6f9fcf, 0xf4fbff], roughness: .55, rock: 0x9cc3e2, rockRoughness: .35, pad: 0x16324f, dust: 0xdcecf8, bounce: [0x7fa6cc, 2.4], relief: .5, stars: [1100, 1.5, 0xdfeaff],
-    sun: { color: 0xeaf3ff, intensity: 7, dir: [.6, .5, .62], size: 22 },
+  // Ice cavern, open on a ringed planet.
+  { ground: [0x9cc4e6, 0x5f8fc4, 0xeaf6ff], roughness: .3, rock: 0x9cc3e2, rockRoughness: .25, pad: 0x16324f, dust: 0xdcecf8, bounce: [0x6f9fd8, 2.6], ambient: 0x284a78, relief: .3, stars: [1100, 1.5, 0xdfeaff],
+    sky: [[0, '#000'], [1, '#000']], fog: [0x0c2038, .005],
+    sun: { color: 0xeaf3ff, intensity: 6, dir: [.05, .62, -.78], size: 22 },
     body: { at: [70, 120, -220], size: 300, bands: ['#e6cf9f', '#c99a5e', '#efe0b8', '#b9824a', '#dcc08a', '#c08c52', '#ead6a6', '#a9743e'], rings: '#d8c9a4' } },
-  { ground: [0xb4522b, 0x6a2a17, 0xd88c5a], roughness: 1, rock: 0x86391f, rockRoughness: .9, pad: 0xf4d3ac, dust: 0xa8532f, bounce: [0x9a4826, 2.5], relief: 2.1, stars: [700, 1.5, 0xffe9d6],
-    sun: { color: 0xffe6c8, intensity: 9, dir: [.3, .8, .35], size: 36 },
-    body: { at: [-90, 210, -120], size: 46, bands: ['#d9cfc2', '#b8aa9a', '#cfc3b4', '#a39485', '#c9bcab', '#b3a493', '#d2c6b7', '#a89988'] } },
-  { ground: [0xb99ae2, 0x7f5fb8, 0xf2e8ff], roughness: .7, rock: 0x6f4f9e, rockRoughness: .6, pad: 0x35205e, dust: 0xd8caee, bounce: [0x8e78bc, 2.4], relief: .3, stars: [1000, 1.5, 0xf0e4ff],
-    sun: { color: 0xffe9d8, intensity: 8.5, dir: [-.5, .36, -.78], size: 56 }, twin: { color: 0xff8a5a, dir: [-.4, .3, -.86], size: [34, 34] },
+  // Alien sea floor.
+  { ground: [0x3e6e78, 0x1e4450, 0x9ad0c0], roughness: 1, rock: 0x24505a, rockRoughness: .9, pad: 0x9af0e0, dust: 0x9ad0c0, bounce: [0x1c6a70, 2.6], ambient: 0x2a8a90, relief: .9, stars: [0, 1.5, 0xffffff],
+    sky: [[0, '#2aa6a8'], [.2, '#0c5a6c'], [.5, '#04283a'], [1, '#04283a']], fog: [0x04283a, .035], glow: { map: 'caustics', color: 0x7fffe6, level: .9 },
+    sun: { color: 0x9ff0e4, intensity: 5, dir: [.12, .96, .2], size: 120 } },
+  // Mirror salt flat and its grid of monoliths.
+  { land: false, ground: [0, 0, 0], roughness: 1, rock: 0, rockRoughness: 1, pad: 0xd8c8ff, dust: 0xd8caee, bounce: [0x8e78bc, 1.6], ambient: 0, relief: 0, stars: [1400, 1.5, 0xf0e4ff],
+    sky: [[0, '#04030a'], [.44, '#1a1030'], [.497, '#b88ae0'], [.503, '#b88ae0'], [.56, '#1a1030'], [1, '#04030a']], fog: [0, 0],
+    sun: { color: 0xffe9d8, intensity: 8.5, dir: [-.5, .22, -.78], size: 56 }, twin: { color: 0xff8a5a, dir: [-.4, .16, -.86], size: [34, 34] },
     body: { at: [190, 130, -60], size: 70, bands: ['#f0b8d8', '#c878b8', '#f6d0e6', '#a85aa0', '#e0a0cc', '#b868ac', '#f2c4de', '#9a5096'] } },
-  { ground: [0x252d40, 0x0c1020, 0x3f6a8c], roughness: .65, rock: 0x161c2c, rockRoughness: .45, pad: 0x4fe0ff, dust: 0x4a5a78, bounce: [0x2c5a7c, 2.6], relief: 1.6, stars: [1600, 2, 0xcfe4ff],
-    sun: { color: 0x9fd0ff, intensity: 8, dir: [.2, .62, -.76], size: 16 }, twin: { color: 0x58ffc0, dir: [.2, .62, -.76], size: [7, 330], rotation: .6 },
-    body: { at: [-170, 80, -170], size: 170, bands: ['#12303a', '#0a1c26', '#183c44', '#081820', '#143440', '#0c2028', '#1a4048', '#0a1a22'], rings: '#6dffb5' } },
+  // Derelict machine city.
+  { ground: [0x2c2c30, 0x131316, 0x5c3a28], roughness: .7, rock: 0x1c1c20, rockRoughness: .5, pad: 0xffb020, dust: 0x5a5050, bounce: [0x5a2a20, 2.4], ambient: 0x181c26, relief: .5, stars: [250, 1.5, 0xb8c0d0],
+    sky: [[0, '#040507'], [.3, '#120c0e'], [.47, '#4a1a12'], [.5, '#7a2a16'], [.51, '#140a0a'], [1, '#0a0606']], fog: [0x24100e, .0045],
+    sun: { color: 0xb8c8e0, intensity: 6, dir: [.2, .62, -.76], size: 14 } },
 ];
 
 const $ = id => document.getElementById(id);
@@ -225,7 +237,7 @@ const radial = (size, stops) => canvasTexture(size, size, ctx => {
   const g = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
   stops.forEach(stop => g.addColorStop(...stop)); ctx.fillStyle = g; ctx.fillRect(0, 0, size, size);
 });
-const sprite = (map, opts) => new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, toneMapped: false, ...opts }));
+const sprite = (map, opts) => new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, toneMapped: false, fog: false, ...opts }));
 
 // Scratch objects, reused so the frame loop allocates nothing.
 const v = new THREE.Vector3(), w = new THREE.Vector3(), normal = new THREE.Vector3(), origin = new THREE.Vector3(), dir = new THREE.Vector3();
@@ -244,8 +256,8 @@ function bumpMaps(size, strength, draw) {
   return maps;
 }
 
-// No atmosphere: black sky, one raking sun, no haze, and the only fill light is what bounces off the ground.
-// That bounce is a hemisphere light; only the metals pay for an environment map, prefiltered once per world so a level change renders nothing.
+// One sun casts the shadows; the fill is a hemisphere light, the sky's colour from above and what bounces off the ground from below.
+// Nothing else is lit by the surroundings: only the metals pay for an environment map, prefiltered once per world so a level change renders nothing.
 const SUN = new THREE.Vector3();
 const sunLight = new THREE.DirectionalLight(); sunLight.castShadow = true;
 Object.assign(sunLight.shadow.camera, { left: -18, right: 18, near: 1, far: 120 }); sunLight.shadow.bias = -.0004; sunLight.shadow.normalBias = .02;
@@ -260,11 +272,11 @@ const envMap = WORLDS[0].envMap, groundBounce = () => new THREE.HemisphereLight(
 
 const starPositions = [...Array(1600)].flatMap(() => v.setFromSphericalCoords(350, Math.acos(Math.random()), Math.random() * 7).toArray());
 const stars = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(starPositions, 3)),
-  new THREE.PointsMaterial({ sizeAttenuation: false, toneMapped: false }));
+  new THREE.PointsMaterial({ sizeAttenuation: false, toneMapped: false, fog: false }));
 const glare = radial(128, [[0, '#fff'], [.18, '#fff'], [.2, 'rgba(255,255,255,.3)'], [1, 'rgba(255,255,255,0)']]);
 const [sun, twin] = [0, 1].map(() => sprite(glare, { depthWrite: false, blending: THREE.AdditiveBlending }));
 const planetTex = canvasTexture(512, 512), planet = sprite(planetTex, { depthWrite: false });
-function paintPlanet({ at, bands, rings, clouds }) {
+function paintPlanet({ at, bands, rings, clouds, daylit }) {
   const ctx = planetTex.image.getContext('2d'), band = (from, to) => { ctx.beginPath(); ctx.ellipse(256, 256, 250, 34, -.3, from, to); ctx.stroke(); };
   ctx.clearRect(0, 0, 512, 512); ctx.strokeStyle = rings; ctx.lineWidth = 7; if (rings) band(0, 7);
   ctx.save(); ctx.beginPath(); ctx.arc(256, 256, 180, 0, 7); ctx.clip();
@@ -274,7 +286,8 @@ function paintPlanet({ at, bands, rings, clouds }) {
   // The night side is a dark disc slid away from the sun, as the sun and the planet stand in the sky.
   w.set(...at).normalize(); v.set(0, 1, 0).cross(w).normalize(); normal.crossVectors(w, v);
   const x = -SUN.dot(v), y = SUN.dot(normal), slide = (60 + 170 * (1 - SUN.dot(w))) / (Math.hypot(x, y) || 1);
-  ctx.fillStyle = '#030305'; ctx.beginPath(); ctx.arc(256 - x * slide, 256 + y * slide, 215, 0, 7); ctx.fill(); ctx.restore();
+  ctx.fillStyle = '#030305'; ctx.globalCompositeOperation = daylit ? 'destination-out' : 'source-over';
+  ctx.beginPath(); ctx.arc(256 - x * slide, 256 + y * slide, 215, 0, 7); ctx.fill(); ctx.restore();
   if (rings) band(0, Math.PI);
   planetTex.needsUpdate = true;
 }
@@ -380,13 +393,253 @@ const rockSets = [0, 9, 18].map(seed => {
 const pebbles = strew(new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), new THREE.MeshStandardMaterial({ roughness: 1, flatShading: true }), 600), .02, .1, 1.5, 22);
 pebbles.castShadow = false;
 // The Quest and phones cannot afford the desktop shadow map and scatter density.
+const thinned = [];
+let sparse;
 function setQuality(light) {
+  sparse = light; thinned.forEach(mesh => mesh.count = Math.ceil(mesh.userData.full / (light ? 2 : 1)));
   sunLight.shadow.mapSize.setScalar(light ? 1024 : 2048); sunLight.shadow.map?.dispose(); sunLight.shadow.map = null;
   pebbles.count = light ? 150 : 600; rockSets.forEach(set => set.count = light ? 6 : 14);
 }
 setQuality(coarse);
 const skyBounce = groundBounce();
 scene.add(sunLight, skyBounce, stars, sun, twin, planet, land, pad);
+
+// ---------- Scenery: what makes each level its own place, built on the first visit ----------
+const skyTex = canvasTexture(2, 256), sky = new THREE.Mesh(new THREE.SphereGeometry(390, 24, 12), new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide, fog: false, depthWrite: false }));
+skyTex.generateMipmaps = false; skyTex.minFilter = THREE.LinearFilter; sky.renderOrder = -1; sky.frustumCulled = false;
+function paintSky(stops) {
+  const ctx = skyTex.image.getContext('2d'), g = ctx.createLinearGradient(0, 0, 0, 256);
+  stops.forEach(stop => g.addColorStop(...stop)); ctx.fillStyle = g; ctx.fillRect(0, 0, 2, 256); skyTex.needsUpdate = true;
+}
+// The fog object stays for airless worlds too, at zero density: adding or removing it would recompile every material.
+scene.fog = new THREE.FogExp2(); scene.add(sky);
+
+// Sway and drift run in the vertex shader, so they cost the CPU nothing however many instances move.
+const time = { value: 0 };
+function moving(material, glsl) {
+  material.onBeforeCompile = shader => { shader.uniforms.time = time; shader.vertexShader = 'uniform float time;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n' + glsl); };
+  material.customProgramCacheKey = () => glsl; return material;
+}
+// place() poses one instance and may return its colour. Thinned sets are halved on the Quest and phones.
+function instances(geo, material, count, place, thin = true) {
+  const mesh = new THREE.InstancedMesh(geo, material, count);
+  for (let i = 0; i < count; i++) {
+    rock.position.set(0, 0, 0); rock.rotation.set(0, 0, 0); rock.scale.setScalar(1);
+    const color = place(rock, i); rock.updateMatrix(); mesh.setMatrixAt(i, rock.matrix); if (color) mesh.setColorAt(i, color);
+  }
+  mesh.frustumCulled = false; mesh.userData.full = count;
+  if (thin) { thinned.push(mesh); if (sparse) mesh.count = Math.ceil(count / 2); }
+  return mesh;
+}
+// The player never leaves the origin, so quads turned towards it are billboards drawn in one call.
+const quad = new THREE.PlaneGeometry(1, 1);
+const billboards = (map, count, opts, place) => instances(quad, new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, ...opts }), count, (o, i) => { const color = place(o, i); o.lookAt(0, o.position.y, 0); return color; });
+function motes(count, radius, tall, opts, glsl) {
+  const at = [...Array(count)].flatMap(() => { const a = Math.random() * 7, r = Math.sqrt(Math.random()) * radius; return [Math.sin(a) * r, Math.random() * tall, Math.cos(a) * r]; });
+  const points = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(at, 3)),
+    moving(new THREE.PointsMaterial({ map: softDot, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, ...opts }), glsl));
+  points.frustumCulled = false; return points;
+}
+const around = (o, min, max) => { const a = Math.random() * 7, r = randFloat(min, max); o.position.set(Math.sin(a) * r, 0, Math.cos(a) * r); };
+const settle = (o, world, sink) => o.position.y = terrain(o.position.x, o.position.z) * world.relief - sink;
+function crag(sides, top, seed, wobble) {
+  const geo = new THREE.CylinderGeometry(top, 1, 1, sides, 5).translate(0, .5, 0), pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    w.fromBufferAttribute(pos, i); const k = 1 + noise.noise(w.x * 1.7 + seed, w.y * 3, w.z * 1.7) * wobble;
+    pos.setXYZ(i, w.x * k, w.y, w.z * k);
+  }
+  return geo;
+}
+const puff = canvasTexture(128, 128, ctx => {
+  for (let i = 0; i < 24; i++) {
+    const x = randFloat(40, 88), y = randFloat(48, 80), r = randFloat(18, 40), g = ctx.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, 'rgba(255,255,255,.22)'); g.addColorStop(1, 'rgba(255,255,255,0)'); ctx.fillStyle = g; ctx.fillRect(0, 0, 128, 128);
+  }
+});
+// Line work for the ground to emit, drawn nine times over so the tile wraps.
+function tiled(paths, strokes, repeat) {
+  const map = canvasTexture(512, 512, ctx => {
+    ctx.fillStyle = '#000'; ctx.fillRect(0, 0, 512, 512); ctx.lineJoin = ctx.lineCap = 'round';
+    for (const [width, style] of strokes) for (const dx of [-512, 0, 512]) for (const dy of [-512, 0, 512]) {
+      ctx.lineWidth = width; ctx.strokeStyle = style; ctx.beginPath();
+      paths.forEach(path => path.forEach(([x, y], i) => i ? ctx.lineTo(x + dx, y + dy) : ctx.moveTo(x + dx, y + dy))); ctx.stroke();
+    }
+  });
+  map.wrapS = map.wrapT = THREE.RepeatWrapping; map.repeat.setScalar(repeat); map.anisotropy = 4; return map;
+}
+const GLOW = {
+  cracks: () => tiled([...Array(60)].map(() => {
+    let x = Math.random() * 512, y = Math.random() * 512, a = Math.random() * 7;
+    return [...Array(14)].map(() => [x += Math.cos(a += randFloat(-.8, .8)) * 22, y += Math.sin(a) * 22]);
+  }), [[9, 'rgba(255,255,255,.2)'], [2.5, '#fff']], 10),
+  caustics: () => tiled([...Array(46)].map(() => {
+    const x = Math.random() * 512, y = Math.random() * 512, radii = [...Array(12)].map(() => randFloat(18, 62));
+    return [...Array(13)].map((_, i) => [x + Math.cos(i * Math.PI / 6) * radii[i % 12], y + Math.sin(i * Math.PI / 6) * radii[i % 12]]);
+  }), [[14, 'rgba(255,255,255,.1)'], [5, 'rgba(255,255,255,.3)']], 16),
+};
+const noGlow = canvasTexture(1, 1);
+ground.material.emissiveMap = noGlow;
+
+const SCENERY = [
+  world => {
+    const butte = crag(9, .7, 0, .3), mat = new THREE.MeshStandardMaterial({ color: world.rock, roughness: 1, flatShading: true });
+    const hoodoos = instances(butte, mat, 14, o => {
+      around(o, 13, 45); settle(o, world, .5); const s = randFloat(.5, 1.3);
+      o.scale.set(s, randFloat(2.5, 7), s); o.rotation.y = Math.random() * 7; return tint.setScalar(randFloat(.6, 1));
+    });
+    hoodoos.castShadow = true;
+    return new THREE.Group().add(hoodoos, instances(butte, mat, 16, o => {
+      around(o, 55, 135); settle(o, world, 2); const s = randFloat(6, 16);
+      o.scale.set(s, randFloat(12, 36), s * randFloat(.7, 1.3)); o.rotation.y = Math.random() * 7; return tint.setScalar(randFloat(.6, 1));
+    }));
+  },
+  () => {
+    const hubs = [...Array(20)].map(() => { around(rock, 13, 60); return [rock.position.x, rock.position.z, randFloat(2, 9)]; });
+    // Columns snap to a hexagonal lattice, as cooling basalt does.
+    const columns = instances(new THREE.CylinderGeometry(1, 1, 1, 6).translate(0, .5, 0), new THREE.MeshStandardMaterial({ color: 0x62666c, roughness: .75, flatShading: true }), 320, (o, i) => {
+      const [x, z, tall] = hubs[i % 20], a = Math.random() * 7, d = Math.random() * 4.5, row = Math.round(Math.cos(a) * d / 1.125);
+      o.position.set(x + (Math.round(Math.sin(a) * d / 1.3) + (row & 1) / 2) * 1.3, -1, z + row * 1.125);
+      o.scale.set(.75, 1.5 + tall * (1.2 - d / 4.5) * randFloat(.6, 1), .75); return tint.setScalar(randFloat(.6, 1.1));
+    });
+    const banks = billboards(puff, 14, { color: 0xe4eaec, opacity: .6 }, o => { around(o, 10, 40); o.position.y = randFloat(.3, 2); o.scale.set(randFloat(14, 26), randFloat(3, 6), 1); });
+    const group = new THREE.Group().add(columns, banks);
+    group.userData.animate = t => banks.rotation.y = t * .012;
+    return group;
+  },
+  world => {
+    const peaks = [];
+    const cones = instances(crag(10, .3, 5, .25), new THREE.MeshStandardMaterial({ color: 0x1a1518, roughness: .8, flatShading: true }), 7, (o, i) => {
+      const a = i * .9 + Math.random() * .4, r = randFloat(105, 150), s = randFloat(35, 60), tall = randFloat(30, 65);
+      o.position.set(Math.sin(a) * r, -2, Math.cos(a) * r); o.scale.set(s, tall, s); peaks.push([o.position.x, tall, o.position.z, 70]);
+    }, false);
+    const lakes = CRATERS.map(([x, z, size]) => {
+      const y = (terrain(x, z) + size * .09) * world.relief; peaks.push([x, y + size * .4, z, size * 3.5]);
+      return new THREE.CircleGeometry(size * .62, 20).rotateX(-Math.PI / 2).translate(x, y, z);
+    });
+    const glows = billboards(softDot, peaks.length, { color: 0xff6a20, blending: THREE.AdditiveBlending, toneMapped: false, fog: false }, (o, i) => { o.position.set(...peaks[i]); o.scale.setScalar(peaks[i][3]); });
+    const group = new THREE.Group().add(cones, glows, new THREE.Mesh(mergeGeometries(lakes), new THREE.MeshBasicMaterial({ color: 0xff7a2a, toneMapped: false })),
+      motes(260, 28, 16, { size: .09, color: 0xff8a3a }, 'transformed.y = mod(position.y + time * .7, 16.); transformed.x += sin(time * .6 + position.z) * .5;'));
+    group.userData.animate = t => glows.material.opacity = .45 + .12 * Math.sin(t * 1.3);
+    return group;
+  },
+  world => {
+    const hole = new THREE.Vector3(...world.body.at).normalize(), shell = new THREE.SphereGeometry(1, 56, 20, 0, Math.PI * 2, 0, 1.75), pos = shell.attributes.position, open = [];
+    for (let i = 0; i < pos.count; i++) {
+      w.fromBufferAttribute(pos, i); const k = 1 + noise.noise(w.x * 4, w.y * 4, w.z * 4) * .12 + noise.noise(w.x * 11, w.y * 11, w.z * 11) * .04;
+      pos.setXYZ(i, w.x * k * 100, w.y * k * 52, w.z * k * 100);
+      open.push(w.fromBufferAttribute(pos, i).normalize().dot(hole) > Math.cos(.42 + noise.noise(w.x * 5, w.y * 5, w.z * 5) * .12));
+    }
+    const faces = shell.index.array; shell.setIndex([...Array(faces.length / 3)].flatMap((_, f) => { const face = [...faces.subarray(f * 3, f * 3 + 3)]; return face.some(i => open[i]) ? [] : face; }));
+    // Only the bounce reaches the inside of the vault: the sun is outside and the shell casts no shadow.
+    const vault = new THREE.Mesh(shell, new THREE.MeshStandardMaterial({ color: 0x8fb8dc, roughness: .5, flatShading: true, side: THREE.BackSide, emissive: 0x0a2a4a }));
+    const ice = new THREE.MeshStandardMaterial({ color: 0xbfe4ff, roughness: .12, metalness: .2, flatShading: true, emissive: 0x1c5a8c, emissiveIntensity: .6, envMap: world.envMap });
+    const spires = instances(new THREE.ConeGeometry(1, 1, 5).translate(0, .5, 0), ice, 120, (o, i) => {
+      const hanging = i % 3 === 2, s = randFloat(.8, 3.5);
+      around(o, 12, hanging ? 85 : 92); o.scale.set(s, s * randFloat(3, 7), s); o.rotation.set(randFloat(-.25, .25) + (hanging ? Math.PI : 0), Math.random() * 7, randFloat(-.25, .25));
+      if (!hanging) return void settle(o, world, .5);
+      o.position.y = 52 * Math.sqrt(1 - (Math.hypot(o.position.x, o.position.z) / 100) ** 2) + 3;
+      if (v.copy(o.position).normalize().dot(hole) > .8) o.scale.setScalar(0);
+    });
+    return new THREE.Group().add(vault, spires, motes(160, 30, 14, { size: .06, color: 0xcfeaff, opacity: .7 }, 'transformed.y = mod(position.y - time * .25, 14.); transformed.x += sin(time * .3 + position.y) * .3;'));
+  },
+  world => {
+    const hubs = [...Array(18)].map(() => { around(rock, 10, 50); return [rock.position.x, rock.position.z]; });
+    const kelp = instances(new THREE.PlaneGeometry(1, 1, 1, 10).translate(0, .5, 0), moving(new THREE.MeshLambertMaterial({ color: 0x2a7a4c, side: THREE.DoubleSide }),
+      'transformed.x *= 1. - position.y * .75; transformed.x += sin(time * .9 + instanceMatrix[3].x * .7 + position.y * 4.) * position.y * .9;'), 270, (o, i) => {
+      const [x, z] = hubs[i % 18]; o.position.set(x + randFloat(-2.5, 2.5), 0, z + randFloat(-2.5, 2.5)); settle(o, world, .3);
+      o.scale.set(randFloat(.4, .9), randFloat(4, 13), 1); o.rotation.y = Math.random() * 7; return tint.setScalar(randFloat(.5, 1.2));
+    });
+    const branches = mergeGeometries([...Array(7)].map((_, i) => new THREE.CylinderGeometry(.07, .17, 1, 5).translate(0, .5, 0).scale(1, randFloat(.6, 1.2), 1).rotateZ(i ? randFloat(.3, .9) : 0).rotateY(i * 2.4)));
+    const coral = instances(branches, new THREE.MeshLambertMaterial({ flatShading: true }), 80, (o, i) => {
+      around(o, 8.5, 40); settle(o, world, .1); o.scale.setScalar(randFloat(1, 3.5)); o.rotation.y = Math.random() * 7; return tint.set([0xff4fa0, 0xffb040, 0x7a5cff, 0x40ffd0][i % 4]);
+    });
+    const bulbs = instances(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshBasicMaterial({ color: 0x2ad0c0, toneMapped: false }), 14, o => { around(o, 13, 40); settle(o, world, 0); o.scale.setScalar(randFloat(.6, 2.2)); });
+    const shaft = canvasTexture(64, 256, ctx => {
+      const across = ctx.createLinearGradient(0, 0, 64, 0), down = ctx.createLinearGradient(0, 0, 0, 256);
+      [[0, 0], [.5, 1], [1, 0]].forEach(([at, alpha]) => across.addColorStop(at, `rgba(255,255,255,${alpha})`)); down.addColorStop(0, '#fff'); down.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = across; ctx.fillRect(0, 0, 64, 256); ctx.globalCompositeOperation = 'destination-in'; ctx.fillStyle = down; ctx.fillRect(0, 0, 64, 256);
+    });
+    const rays = billboards(shaft, 8, { color: 0x6fe8dc, blending: THREE.AdditiveBlending, toneMapped: false, fog: false }, o => { around(o, 12, 32); o.position.y = 14; o.scale.set(randFloat(4, 9), 30, 1); });
+    const group = new THREE.Group().add(kelp, coral, bulbs, rays,
+      motes(260, 28, 12, { size: .07, color: 0xbff8ee, opacity: .6 }, 'transformed.y = mod(position.y + time * .12, 12.); transformed.x += sin(time * .4 + position.y * 2.) * .25; transformed.z += cos(time * .3 + position.x) * .25;'));
+    group.userData.animate = t => {
+      world.glowMap.offset.set(t * .012, Math.sin(t * .3) * .02); rays.rotation.y = Math.sin(t * .05) * .3; rays.material.opacity = .13 + .05 * Math.sin(t * .7);
+      bulbs.material.color.setRGB(.16, .82, .75).multiplyScalar(.7 + .3 * Math.sin(t * 1.1));
+    };
+    return group;
+  },
+  world => {
+    // A real mirror would need a second render pass. The floor is dark glass instead, with the monoliths and the sky repeated upside down beneath it.
+    const floor = new THREE.Mesh(new THREE.CircleGeometry(395, 48).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x0c0a14, roughness: .25, transparent: true, opacity: .7 }));
+    floor.receiveShadow = true; floor.renderOrder = -1;
+    const slots = [...Array(225)].map((_, i) => [(i % 15 - 7) * 10, (Math.floor(i / 15) - 7) * 10]).filter(([x, z]) => x || z).sort((a, b) => Math.hypot(...a) - Math.hypot(...b));
+    const seam = canvasTexture(64, 64, ctx => { ctx.fillStyle = '#000'; ctx.fillRect(0, 0, 64, 64); ctx.fillStyle = '#fff'; ctx.fillRect(30, 0, 4, 64); });
+    // Nearest first and in pairs, so that thinning keeps each monolith with its reflection.
+    const monoliths = instances(new THREE.BoxGeometry(1.4, 1, .4).translate(0, .5, 0), new THREE.MeshStandardMaterial({ color: 0x0a0a10, roughness: .3, metalness: .7, envMap: world.envMap,
+      emissive: 0xc8a8ff, emissiveMap: seam, emissiveIntensity: 1.5, side: THREE.DoubleSide }), slots.length * 2, (o, i) => {
+      const [x, z] = slots[i >> 1]; o.position.set(x, 0, z); o.scale.y = (7 + 3 * Math.sin(Math.hypot(x, z) * .12)) * (i & 1 ? -1 : 1);
+    });
+    monoliths.castShadow = true;
+    const below = [new THREE.Sprite(sun.material), new THREE.Sprite(twin.material), sprite(planetTex, { depthWrite: false, side: THREE.DoubleSide })], sunk = new THREE.Points(stars.geometry, stars.material);
+    [sun, twin, planet].forEach((above, i) => { below[i].position.copy(above.position).y *= -1; below[i].scale.copy(above.scale); below[i].renderOrder = -2; });
+    below[2].scale.y *= -1; sunk.scale.y = -1;
+    return new THREE.Group().add(floor, monoliths, sunk, ...below);
+  },
+  world => {
+    const deck = new THREE.Mesh(new THREE.CircleGeometry(8.6, 64).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ roughness: .6, metalness: .5, envMap: world.envMap, map: canvasTexture(1024, 1024, ctx => {
+      ctx.fillStyle = '#3a3c40'; ctx.fillRect(0, 0, 1024, 1024);
+      for (let i = 0; i < 300; i++) { ctx.fillStyle = `rgba(${Math.random() < .5 ? '110,60,30' : '10,10,12'},${Math.random() * .25})`; ctx.fillRect(Math.random() * 1024, Math.random() * 1024, randFloat(10, 90), randFloat(10, 90)); }
+      ctx.strokeStyle = '#17181b'; ctx.lineWidth = 4; for (let i = 0; i <= 1024; i += 64) { ctx.strokeRect(i, -9, 1e4, 1e4); ctx.strokeRect(-9, i, 1e4, 1e4); }
+      ctx.lineWidth = 28; ctx.strokeStyle = '#111'; ctx.beginPath(); ctx.arc(512, 512, 492, 0, 7); ctx.stroke();
+      ctx.strokeStyle = '#d99a1c'; ctx.setLineDash([40, 40]); ctx.beginPath(); ctx.arc(512, 512, 492, 0, 7); ctx.stroke();
+    }) }));
+    deck.position.y = .005; deck.receiveShadow = true;
+    const lattice = canvasTexture(128, 128, ctx => {
+      ctx.strokeStyle = '#fff'; ctx.lineWidth = 9; ctx.strokeRect(0, 0, 128, 128);
+      ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(128, 128); ctx.moveTo(128, 0); ctx.lineTo(0, 128); ctx.stroke();
+    });
+    lattice.wrapS = lattice.wrapT = THREE.RepeatWrapping; lattice.repeat.set(4, 6);
+    const tips = [], lamps = [], strands = [], breaks = [];
+    const pylons = instances(mergeGeometries([new THREE.CylinderGeometry(.25, 1, 1, 4, 1, true).rotateY(Math.PI / 4).translate(0, .5, 0), new THREE.BoxGeometry(2.6, .05, .25).translate(0, .78, 0), new THREE.BoxGeometry(1.8, .05, .2).translate(0, .93, 0)]),
+      new THREE.MeshStandardMaterial({ map: lattice, alphaTest: .5, side: THREE.DoubleSide, color: 0x8a8078, roughness: .8, metalness: .4 }), 9, (o, i) => {
+        const a = i * .7 + .2, r = i % 2 ? 46 : 17, tall = randFloat(28, 40);
+        o.position.set(Math.sin(a) * r, -1, Math.cos(a) * r); o.rotation.set(0, a, randFloat(-.12, .12)); o.scale.set(4, tall, 4); o.updateMatrix();
+        tips.push([-1.3, 1.3].map(x => new THREE.Vector3(x, .78, 0).applyMatrix4(o.matrix))); lamps.push(...v.set(0, 1, 0).applyMatrix4(o.matrix).toArray());
+      }, false);
+    // Every third cable has snapped and hangs to the ground.
+    tips.forEach(([, from], i) => {
+      const to = tips[(i + 1) % tips.length][0], snapped = i % 3 === 2, sag = from.distanceTo(to) * .12;
+      if (snapped) breaks.push(from);
+      for (let k = 0; k <= 12; k++) {
+        const t = k / 12, p = snapped ? [from.x + (to.x - from.x) * t * .3, from.y * (1 - t) ** 2, from.z + (to.z - from.z) * t * .3] : [from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t - sag * 4 * t * (1 - t), from.z + (to.z - from.z) * t];
+        strands.push(...p); if (k % 12) strands.push(...p);
+      }
+    });
+    const cables = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(strands, 3)), new THREE.LineBasicMaterial({ color: 0x0a0a0c }));
+    const windows = canvasTexture(64, 128, ctx => {
+      ctx.fillStyle = '#000'; ctx.fillRect(0, 0, 64, 128);
+      for (let i = 0; i < 26; i++) { ctx.fillStyle = Math.random() < .3 ? '#ff3a20' : '#ffb060'; ctx.fillRect(Math.floor(Math.random() * 64), Math.floor(Math.random() * 128), 1, 1 + Math.floor(Math.random() * 2)); }
+    });
+    windows.magFilter = THREE.NearestFilter;
+    const hulk = new THREE.MeshStandardMaterial({ color: 0x15151a, roughness: .9, emissive: 0xffffff, emissiveMap: windows });
+    const towers = instances(new THREE.BoxGeometry(1, 1, 1).translate(0, .5, 0), hulk, 44, (o, i) => {
+      around(o, 75, 170); o.position.y = -5; const s = randFloat(8, 26);
+      o.scale.set(s, randFloat(20, 110), s * randFloat(.6, 1.4)); o.rotation.set(randFloat(-.06, .06), Math.random() * 7, randFloat(-.08, .08));
+      if (i < 8) lamps.push(o.position.x, o.scale.y - 5, o.position.z);
+    });
+    const arc = new THREE.Mesh(new THREE.TorusGeometry(130, 7, 5, 40, Math.PI * .72), hulk); arc.position.set(20, -10, -175); arc.rotation.y = .5;
+    const beacons = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(lamps, 3)),
+      new THREE.PointsMaterial({ map: softDot, color: 0xff2a1a, size: 18, sizeAttenuation: false, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, fog: false }));
+    beacons.frustumCulled = cables.frustumCulled = false;
+    const smoke = billboards(puff, 10, { color: 0x1a1416, opacity: .6 }, o => { around(o, 22, 70); o.position.y = randFloat(8, 22); o.scale.set(randFloat(10, 18), randFloat(24, 44), 1); });
+    const group = new THREE.Group().add(deck, pylons, cables, towers, arc, beacons, smoke);
+    group.userData.animate = (t, dt) => {
+      smoke.rotation.y = t * .008; beacons.material.opacity = Math.sin(t * 3) > 0 ? 1 : .15;
+      if (Math.random() < dt * 1.2) { const at = breaks[Math.floor(Math.random() * breaks.length)]; for (let i = 0; i < 6; i++) emit(at, { color: 0xffd28a, size: .35, life: 1.2, gravity: GRAVITY, additive: true, spread: 3, lift: 1 }); }
+    };
+    return group;
+  },
+];
 
 const carousel = new THREE.Group(); scene.add(carousel);
 const armor = bumpMaps(256, 3, ctx => {
@@ -417,7 +670,7 @@ function buildCubes(layout) {
 }
 
 const veil = new THREE.Mesh(new THREE.SphereGeometry(12, 16, 12),
-  new THREE.MeshBasicMaterial({ color: 0x02030a, side: THREE.BackSide, transparent: true, opacity: 0, depthTest: false }));
+  new THREE.MeshBasicMaterial({ color: 0x02030a, side: THREE.BackSide, transparent: true, opacity: 0, depthTest: false, fog: false }));
 veil.renderOrder = 10; scene.add(veil);
 const ear = sprite(canvasTexture(256, 256, ctx => [40, 78, 116].forEach((r, i) => {
   ctx.strokeStyle = `rgba(159,227,255,${.9 - i * .3})`; ctx.lineWidth = 5 - i; ctx.beginPath(); ctx.arc(128, 128, r, 0, 7); ctx.stroke();
@@ -1033,7 +1286,7 @@ function setWorld(next) {
   SUN.set(...star.dir).normalize(); sunLight.position.copy(SUN).multiplyScalar(60); viewSun.position.copy(SUN);
   shadow.top = 18 * SUN.y + 5; shadow.bottom = -18 * SUN.y - 1; shadow.updateProjectionMatrix();
   [sunLight, viewSun, sun.material].forEach(lit => lit.color.set(star.color)); sunLight.intensity = VIEW_LIGHTS[0][1] = star.intensity;
-  [skyBounce, viewBounce].forEach(light => light.groundColor.set(bounceColor)); skyBounce.intensity = VIEW_LIGHTS[2][1] = bounceLevel;
+  [skyBounce, viewBounce].forEach(light => { light.groundColor.set(bounceColor); light.color.set(world.ambient); }); skyBounce.intensity = VIEW_LIGHTS[2][1] = bounceLevel;
   sun.position.copy(SUN).multiplyScalar(300); sun.scale.setScalar(star.size);
   if (twin.visible = !!world.twin) {
     twin.position.set(...world.twin.dir).setLength(300); twin.scale.set(...world.twin.size, 1);
@@ -1044,6 +1297,11 @@ function setWorld(next) {
   land.scale.y = world.relief; paintGround(); ground.material.roughness = world.roughness;
   rockMat.color.set(world.rock); pebbles.material.color.set(world.rock); rockMat.roughness = world.rockRoughness; pad.material.color.set(world.pad);
   [armorMat, gunMat, darkMat, spentMat].forEach(metal => metal.envMap = world.envMap);
+  paintSky(world.sky); scene.fog.color.set(world.fog[0]); scene.fog.density = world.fog[1]; land.visible = world.land !== false;
+  const { map, color = 0, level = 0 } = world.glow ?? {};
+  ground.material.emissiveMap = map ? world.glowMap ??= GLOW[map]() : noGlow; ground.material.emissive.set(color); ground.material.emissiveIntensity = level;
+  WORLDS.forEach(other => { if (other.scenery) other.scenery.visible = other === world; });
+  if (!world.scenery) scene.add(world.scenery = SCENERY[WORLDS.indexOf(world)](world));
 }
 
 function startLevel(i) {
@@ -1399,6 +1657,7 @@ renderer.setAnimationLoop(ms => {
   view.group.position.set(.15 + Math.sin(ms / 1100) * .004, -.15 + Math.sin(ms / 550) * .004, -.42);
   view.group.rotation.set(clamp(-lagPitch, -.12, .12), .05 + clamp(-lagYaw, -.15, .15), 0);
   weapons.forEach(weapon => animateWeapon(weapon, dt, dim));
+  time.value = ms / 1000; world.scenery.userData.animate?.(time.value, dt);
   sparks.visible = false;
   particles.forEach((p, i) => {
     const alive = (p.age += dt) < p.life, fade = alive ? p.opacity * (1 - p.age / p.life) : 0;
