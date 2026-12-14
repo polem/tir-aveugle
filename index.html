@@ -796,17 +796,17 @@ const TRACKS = [
   { name: 'Dub', m1Mix: .6, metal: 0, padLine: [0, -2, 0, -5, 0, -2, 1, 0], padVoicing: [7, 7, 5, 10], bpm: 119, swing: .16, root: 31, kick: 'dubKick', hat: 'hat', kicks: FOUR, hats: HOUSE_HATS,
    
     seq: [0], voice: 'sine', env: 600, q: .3, drive: 1, ring: 211, air: 1175, stab: 'dubChord', stabSteps: [2, 10], stabEvery: 1, stabFloor: .5,
-    mix: { seq: 0, pads: 0, drone: .8, echo: 1.5, clang: 0, ride: .3, air: .3, hats: .6, open: .5, clap: .7, snare: .8, rumble: 1.2 } },
+    mix: { seq: 0, pads: 0, drone: .8, echo: 1.5, clang: 0, ride: .6, air: .3, hats: .6, open: .5, clap: .7, snare: .8, rumble: 1.2 } },
   { name: 'Acid', m1Mix: 0, tail: .015, metal: .15, padLine: [0, 1, 0, -2], padVoicing: [0, 0, 6, 0], bpm: 121, swing: .14, root: 29, kick: 'kick', hat: 'hat', kicks: FOUR, hats: HOUSE_HATS, pulse: 1,
     seq: [0, null, 0, 12, null, 0, 1, null, 0, 0, null, 13, 0, null, 12, 0], voice: 'sawtooth', env: 3000, q: 1.1, drive: 3, ring: 367, air: 880,
     stab: 'stab', stabSteps: [3], stabEvery: 4, mix: { seq: 1.6, pads: 0, drone: .3, sheen: 0, stab: 0, clang: .3, echo: .5, clap: 1.2, open: 1.2 } },
   { name: 'Ambient', m1Mix: 1.2, tail: .3, metal: .45, echoSteps: 6, padLine: [0, -2, 0, 1, 0, -5, -2, 0], padVoicing: [7, 7, 5, 6], bpm: 118, swing: .14, root: 35, kick: 'boom', hat: 'hat', kicks: FOUR, hats: HOUSE_HATS,
     seq: [0, null, 7, null, 1, null], pulse: 6, voice: 'triangle', env: 500, q: .2, drive: 1,
     ring: 523, air: 1976, stab: 'bell', stabSteps: [0, 7], stabEvery: 2, stabFloor: .6,
-    mix: { kick: .45, snare: .3, clap: .3, hats: .4, open: .3, ride: 0, seq: .8, pads: 1.8, drone: 1.2, air: 1.6, echo: 1.6, clang: 0, rumble: .4, sub: .5 } },
+    mix: { kick: .45, snare: .3, clap: .3, hats: .4, open: .3, ride: .5, seq: .8, pads: 1.8, drone: 1.2, air: 1.6, echo: 1.6, clang: 0, rumble: .4, sub: .5 } },
   { name: 'Electro', m1Mix: 0, tail: .03, metal: .3, padLine: [0, 0, 3, -2, 0, 0, 1, -2], padVoicing: [0, 7, 0, 5], bpm: 122, swing: .14, root: 34, kick: 'boom', hat: 'hat', kicks: FOUR, hats: HOUSE_HATS,
     seq: [0, 0, 12, 0, null, 3, 0, 1], pulse: 2, voice: 'sawtooth', env: 2200, q: .8, drive: 2.5,
-    ring: 177, air: 1047, stab: 'blip', stabSteps: [7, 15], stabEvery: 2, mix: { pads: 0, drone: .4, sheen: 1.2, seq: 1.3, clap: 1.3, snare: 1.2, open: .4, ride: 0, air: 1.5, clang: .5, rumble: .5 } },
+    ring: 177, air: 1047, stab: 'blip', stabSteps: [7, 15], stabEvery: 2, mix: { pads: 0, drone: .4, sheen: 1.2, seq: 1.3, clap: 1.3, snare: 1.2, open: .4, ride: .6, air: 1.5, clang: .5, rumble: .5 } },
   { name: 'Minimal', m1Mix: 0, tail: .05, metal: .2, echoSteps: 5, padLine: [0, 0, 0, 1, 0, 0, -2, 0], padVoicing: [0, 0, 5, 0], bpm: 122, swing: .16, root: 32, kick: 'kick', hat: 'hat', kicks: FOUR, hats: HOUSE_HATS,
     seq: [0, 1, 0, 12, 1], voice: 'square', env: 900, q: .4, drive: 1.2, ring: 443, air: 1568, stab: 'blip', stabSteps: [3, 6, 11], stabEvery: 1, stabFloor: .5,
     mix: { pads: 0, drone: .3, sheen: 0, air: 0, echo: .5, clang: 0, seq: 1.2, stab: 1.2, hats: 1.2 } },
@@ -928,8 +928,8 @@ function initMusic() {
   // Drum tops skip the tone sweep: dry DJ-tool drums, the sweeps belong to the music. The stab gets its own opening filter.
   const stabTone = new BiquadFilterNode(ac, { frequency: 400, Q: 1 }); stabTone.connect(drive);
   const parts = {
-    hats: bus(.11, thin, -.25), open: bus(.1, thin, .2), clap: bus(.15, drive), snare: bus(.13, drive, .05),
-    ride: bus(.05, thin, .3), m1: bus(.1, lowpass, .2), stab: bus(.09, stabTone, -.15), clang: bus(.07, lowpass, .35),
+    hats: bus(.11, thin, -.25), open: bus(.1, thin, .2), clap: bus(.2, drive), snare: bus(.13, drive, .05), crash: bus(.09, thin, -.3),
+    ride: bus(.07, thin, .3), m1: bus(.1, lowpass, .2), stab: bus(.09, stabTone, -.15), clang: bus(.07, lowpass, .35),
   };
   send(1, parts.stab); send(.6, parts.clang); send(.2, parts.clap);
   // One long dark hall for the melodic parts only, inside the tone sweep; the echo dissolves into it. No drums go in.
@@ -1018,7 +1018,6 @@ function playStep(i, t, sixteenth) {
   }
   if (beat === 2) {
     if (!finished && settings().eighths) trigger(kicker, sources.target, t, .5, beatRate() * rate);
-    if (section.ride * mixOf('ride') > .05) trigger(bank.ride, music.ride, t, section.ride * mixOf('ride'));
     if (!finished && LEVELS[level].decoy) trigger(bank.ride, sources.decoy, t, .8);
   }
   const pulse = section.pulse && (tr.pulse ?? section.pulse);
@@ -1038,6 +1037,12 @@ function playStep(i, t, sixteenth) {
   const snare = section.kick * .8 * mixOf('snare'), clang = mixOf('clang');
   if (open > .05 && OPEN_HAT.includes(bar)) trigger(bank.openHat, music.open, t, open);
   if (clap > .05 && CLAP.includes(bar)) trigger(bank.clap, music.clap, t, clap);
+  // A pickup clap leads into every phrase; a crash marks each section that arrives with a kick, the return after the break above all.
+  if (clap > .05 && bar === 15 && barIndex % 4 === 3) trigger(bank.clap, music.clap, t, clap * .6);
+  if (bar === 0 && section.kick > .05 && (barIndex % 8 === 0 || !previous.kick)) trigger(bank.crash, music.crash, t, mixOf('crash'));
+  // 909 ride on the eighths, the off-beats louder; it follows the kick.
+  const ride = Math.max(section.ride, section.kick * .6) * mixOf('ride');
+  if (ride > .05 && bar % 2 === 0) trigger(bank.ride, music.ride, t, ride * (beat === 2 ? 1 : .55));
   if (snare > .05 && (bar === 4 || bar === 12)) trigger(bank.snare, music.snare, t, snare);
   // The stab rhythm is the track's; it rings in the dub delay.
   // The floor keeps a track's stab once the music has started, not in the drums-only intro and outro.
@@ -1145,7 +1150,7 @@ const SOUNDS = {
     const d = crush(ctx, filter(ctx, o, { f: 2600, to: 450, glide: .14, q: 4 }), 8);
     [12, 17, 22, 27].forEach(n => [-7, 7].forEach(detune => osc(ctx, d, { type: 'sawtooth', f: hz(ROOT + n), detune, peak: .2, attack: .002, decay: .16 })));
   },
-  hat: metal(.05), openHat: metal(.18), ride: metal(.5, 1.25), tick: metal(.022, 1.3),
+  hat: metal(.05), openHat: metal(.18), ride: metal(.5, 1.25), crash: metal(1.6, .85), tick: metal(.022, 1.3),
   // Dub techno: a soft round kick, a breathy shaker, and a minor-seventh chord whose filter closes slowly for the echo.
   dubKick(ctx, o) {
     osc(ctx, shaper(ctx, o, 1.3), { f: 95, to: 55, glide: .09, peak: 1, attack: .002, decay: .5 });
@@ -1315,7 +1320,7 @@ const bankReady = (async () => {
     variants(1, .5, 2, SOUNDS.denied), variants(1, .8, 1, SOUNDS.reveal), variants(1, 3, 2, SOUNDS.levelUp), variants(1, 5, 2, SOUNDS.win),
     Promise.all([0, 1, 2, 3, 4].map(s => render(1, 2, reward(s)))),
   ]);
-  [bank.kick] = await variants(1, .9, 1, SOUNDS.kick); [bank.hat] = await variants(1, .2, 1, SOUNDS.hat); [bank.ride] = await variants(1, .8, 1, SOUNDS.ride); [bank.openHat] = await variants(1, .3, 1, SOUNDS.openHat); [bank.clap] = await variants(1, .3, 1, SOUNDS.clap); [bank.stab] = await variants(1, .5, 1, SOUNDS.stab); [bank.clang] = await variants(1, .6, 1, SOUNDS.clang);
+  [bank.kick] = await variants(1, .9, 1, SOUNDS.kick); [bank.hat] = await variants(1, .2, 1, SOUNDS.hat); [bank.ride] = await variants(1, .8, 1, SOUNDS.ride); [bank.crash] = await variants(1, 2, 1, SOUNDS.crash); [bank.openHat] = await variants(1, .3, 1, SOUNDS.openHat); [bank.clap] = await variants(1, .3, 1, SOUNDS.clap); [bank.stab] = await variants(1, .5, 1, SOUNDS.stab); [bank.clang] = await variants(1, .6, 1, SOUNDS.clang);
   [[bank.tick], [bank.dubKick], [bank.shaker], [bank.dubChord], [bank.boom], [bank.iron], [bank.crushHat], [bank.bell], [bank.blip], [bank.snare], [bank.m1Piano]] = await Promise.all([
     variants(1, .1, 1, SOUNDS.tick), variants(1, .7, 1, SOUNDS.dubKick), variants(1, .15, 1, SOUNDS.shaker), variants(1, .9, 1, SOUNDS.dubChord), variants(1, 1.2, 1, SOUNDS.boom),
     variants(1, .5, 1, SOUNDS.iron), variants(1, .1, 1, SOUNDS.crushHat), variants(1, 1.6, 1, SOUNDS.bell), variants(1, .2, 1, SOUNDS.blip), variants(1, .3, 1, SOUNDS.snare), variants(1, 2, 1, SOUNDS.m1Piano),
