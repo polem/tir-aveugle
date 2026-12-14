@@ -523,27 +523,27 @@ const FOUR = [0, 4, 8, 12], HOUSE_HATS = [.15, .3, 0, .35, .15, .3, 0, .35, .15,
 // padLine: the choir's note per four-bar phrase (semitones, dark intervals only); padVoicing: its upper voice's interval per phrase.
 const TRACKS = [
   { name: 'Detroit', tail: .08, metal: .3, padLine: [0, 0, -2, 0, 1, 0, -2, -5], padVoicing: [0, 5, 7, 0], bpm: 118, swing: .16, root: 33, kick: 'kick', hat: 'hat', kicks: FOUR, hats: HOUSE_HATS,
-    seq: [0, 0, 12, 0, 1], voice: 'square', env: 1400, q: .6, drive: 1.5, ring: 293, air: 1318, stab: 'stab', stabSteps: [3], stabEvery: 2 },
+    seq: [0, 0, 12, 0, 1], voice: 'square', env: 1400, q: .6, drive: 1.5, ring: 293, air: 1318, stab: 'stab', stabSteps: [3], stabEvery: 2, mix: { pads: 1.6, sheen: .6, seq: .6, clang: .2 } },
   { name: 'Dub', m1Mix: .6, metal: 0, padLine: [0, -2, 0, -5, 0, -2, 1, 0], padVoicing: [7, 7, 5, 10], bpm: 119, swing: .16, root: 31, kick: 'dubKick', hat: 'hat', kicks: FOUR, hats: HOUSE_HATS,
    
     seq: [0], voice: 'sine', env: 600, q: .3, drive: 1, ring: 211, air: 1175, stab: 'dubChord', stabSteps: [2, 10], stabEvery: 1, stabFloor: .5,
-    mix: { seq: 0, echo: 1.5, clap: .7, snare: .8, open: .8, clang: 0, ride: .4, drone: .7, pads: .6, sheen: .4, rumble: 1.2 } },
-  { name: 'Acid', m1Mix: .4, tail: .015, metal: .15, padLine: [0, 1, 0, -2], padVoicing: [0, 0, 6, 0], bpm: 121, swing: .14, root: 29, kick: 'kick', hat: 'hat', kicks: FOUR, hats: HOUSE_HATS, pulse: 1,
+    mix: { seq: 0, pads: 0, drone: .8, echo: 1.5, clang: 0, ride: .3, air: .3, hats: .6, open: .5, clap: .7, snare: .8, rumble: 1.2 } },
+  { name: 'Acid', m1Mix: 0, tail: .015, metal: .15, padLine: [0, 1, 0, -2], padVoicing: [0, 0, 6, 0], bpm: 121, swing: .14, root: 29, kick: 'kick', hat: 'hat', kicks: FOUR, hats: HOUSE_HATS, pulse: 1,
     seq: [0, null, 0, 12, null, 0, 1, null, 0, 0, null, 13, 0, null, 12, 0], voice: 'sawtooth', env: 3000, q: 1.1, drive: 3, ring: 367, air: 880,
-    stab: 'stab', stabSteps: [3], stabEvery: 4, mix: { seq: 1.3, pads: .5, drone: .6, sheen: .3, clap: 1.2, open: 1.2 } },
-  { name: 'Ambient', tail: .3, metal: .45, echoSteps: 6, padLine: [0, -2, 0, 1, 0, -5, -2, 0], padVoicing: [7, 7, 5, 6], bpm: 118, swing: .14, root: 35, kick: 'boom', hat: 'hat', kicks: FOUR, hats: HOUSE_HATS,
+    stab: 'stab', stabSteps: [3], stabEvery: 4, mix: { seq: 1.6, pads: 0, drone: .3, sheen: 0, stab: 0, clang: .3, echo: .5, clap: 1.2, open: 1.2 } },
+  { name: 'Ambient', m1Mix: 1.2, tail: .3, metal: .45, echoSteps: 6, padLine: [0, -2, 0, 1, 0, -5, -2, 0], padVoicing: [7, 7, 5, 6], bpm: 118, swing: .14, root: 35, kick: 'boom', hat: 'hat', kicks: FOUR, hats: HOUSE_HATS,
     seq: [0, null, 7, null, 1, null], pulse: 6, voice: 'triangle', env: 500, q: .2, drive: 1,
     ring: 523, air: 1976, stab: 'bell', stabSteps: [0, 7], stabEvery: 2, stabFloor: .6,
-    mix: { seq: .7, echo: 1.6, clap: .7, snare: .7, open: .7, clang: 0, ride: 0, pads: 1.5, drone: 1.2, air: 1.4, rumble: .4, sub: .6 } },
-  { name: 'Electro', m1Mix: .5, tail: .03, metal: .3, padLine: [0, 0, 3, -2, 0, 0, 1, -2], padVoicing: [0, 7, 0, 5], bpm: 122, swing: .14, root: 34, kick: 'boom', hat: 'hat', kicks: FOUR, hats: HOUSE_HATS,
+    mix: { kick: .45, snare: .3, clap: .3, hats: .4, open: .3, ride: 0, seq: .8, pads: 1.8, drone: 1.2, air: 1.6, echo: 1.6, clang: 0, rumble: .4, sub: .5 } },
+  { name: 'Electro', m1Mix: 0, tail: .03, metal: .3, padLine: [0, 0, 3, -2, 0, 0, 1, -2], padVoicing: [0, 7, 0, 5], bpm: 122, swing: .14, root: 34, kick: 'boom', hat: 'hat', kicks: FOUR, hats: HOUSE_HATS,
     seq: [0, 0, 12, 0, null, 3, 0, 1], pulse: 2, voice: 'sawtooth', env: 2200, q: .8, drive: 2.5,
-    ring: 177, air: 1047, stab: 'blip', stabSteps: [7, 15], stabEvery: 2, mix: { clap: 1.3, snare: 1.2, open: 0, ride: 0, clang: .5, pads: .5, rumble: .5 } },
-  { name: 'Minimal', tail: .05, metal: .2, echoSteps: 5, padLine: [0, 0, 0, 1, 0, 0, -2, 0], padVoicing: [0, 0, 5, 0], bpm: 122, swing: .16, root: 32, kick: 'kick', hat: 'hat', kicks: FOUR, hats: HOUSE_HATS,
+    ring: 177, air: 1047, stab: 'blip', stabSteps: [7, 15], stabEvery: 2, mix: { pads: 0, drone: .4, sheen: 1.2, seq: 1.3, clap: 1.3, snare: 1.2, open: .4, ride: 0, air: 1.5, clang: .5, rumble: .5 } },
+  { name: 'Minimal', m1Mix: 0, tail: .05, metal: .2, echoSteps: 5, padLine: [0, 0, 0, 1, 0, 0, -2, 0], padVoicing: [0, 0, 5, 0], bpm: 122, swing: .16, root: 32, kick: 'kick', hat: 'hat', kicks: FOUR, hats: HOUSE_HATS,
     seq: [0, 1, 0, 12, 1], voice: 'square', env: 900, q: .4, drive: 1.2, ring: 443, air: 1568, stab: 'blip', stabSteps: [3, 6, 11], stabEvery: 1, stabFloor: .5,
-    mix: { pads: .3, drone: .5, sheen: .2, air: .4, echo: .6, clang: .3 } },
-  { name: 'Industriel', m1Mix: .5, tail: .04, metal: .9, echoSteps: 4, padLine: [0, 1, 0, -6, 0, 1, -2, -1], padVoicing: [6, 0, 6, 1], bpm: 122, swing: .1, root: 33, kick: 'iron', hat: 'hat', kicks: FOUR, hats: HOUSE_HATS, pulse: 3,
+    mix: { pads: 0, drone: .3, sheen: 0, air: 0, echo: .5, clang: 0, seq: 1.2, stab: 1.2, hats: 1.2 } },
+  { name: 'Industriel', m1Mix: 0, tail: .04, metal: .9, echoSteps: 4, padLine: [0, 1, 0, -6, 0, 1, -2, -1], padVoicing: [6, 0, 6, 1], bpm: 122, swing: .1, root: 33, kick: 'iron', hat: 'hat', kicks: FOUR, hats: HOUSE_HATS, pulse: 3,
     seq: [0, 12, 1, 12, 0, 13], voice: 'sawtooth', env: 2000, q: .8, drive: 4, ring: 619, air: 2093, stab: 'stab', stabSteps: [3], stabEvery: 2,
-    clangSteps: [7, 13], mix: { clang: 1.8, rumble: .25, sheen: 1.5, open: .6 } },
+    clangSteps: [7, 13], mix: { pads: .2, drone: 1.2, sheen: 1.8, clang: 2, stab: .6, seq: 1.2, rumble: .25, air: .6, open: .5 } },
 ];
 const track = () => TRACKS[level], transpose = () => 2 ** ((track().root - ROOT) / 12), mixOf = key => track().mix?.[key] ?? 1;
 // Counter-bassline: a discreet four-bar support under the track, long notes on the off-beats, mostly the root.
@@ -728,14 +728,14 @@ function playStep(i, t, sixteenth) {
   const kicker = bank[tr.kick];
   if (tr.kicks.includes(bar)) {
     if (section.kick > .05 && !(fill && bar === 12)) {
-      trigger(kicker, music.kick, t, section.kick, rate); trigger(kicker, music.rumble, t, section.kick, rate);
+      trigger(kicker, music.kick, t, section.kick * mixOf('kick'), rate); trigger(kicker, music.rumble, t, section.kick * mixOf('kick'), rate);
       music.pump.gain.setValueAtTime(1 - .45 * section.kick, t); music.pump.gain.linearRampToValueAtTime(1, t + sixteenth * 3);
     }
     if (!finished) trigger(kicker, sources.target, t, .8, beatRate() * rate);
   }
   const hat = tr.hats[bar];
   if (hat) {
-    if (!(fill && bar > 12)) trigger(bank[tr.hat], music.hats, t, hat * section.hats);
+    if (!(fill && bar > 12)) trigger(bank[tr.hat], music.hats, t, hat * section.hats * mixOf('hats'));
     if (!finished) trigger(bank[tr.hat], sources.target, t, hat, beatRate());
   }
   if (beat === 2) {
