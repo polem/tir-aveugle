@@ -555,15 +555,17 @@ const OPEN_HAT = [2, 6, 10, 14], OPEN_HAT_SPARSE = [6, 14], CLAP = [12];
 // A progressive journey of 64 bars, looping. Levels glide from the previous section over its first `ramp` bars, so parts
 // enter and leave gradually. The target's own beat never stops; only the mix around it changes.
 // acid: cutoff in Hz, q: resonance in dB, decay: filter envelope time, pulse: sequence note spacing in sixteenths (none: no sequence). padNote: the choir glides A, G, F.
+// Kerri Chandler-style DJ structure: drums alone to mix in, then the bass, the chords, the full groove, a breakdown on the
+// chords alone, a hard return of the kick, the peak, and drums alone again to mix out.
 const SECTIONS = [
-  { bars: 8, tone: 1400, acidMix: 0, echoFb: .25, stabTone: 400, thin: 20, kick: .5, hats: .2, pads: .4, air: .6, sheen: 1, acid: 150, q: 8, decay: .1, padNote: 0 },
-  { bars: 8, tone: 3000, acidMix: .5, echoFb: .25, stabTone: 400, thin: 20, kick: .7, sub: .6, hats: .35, pads: .5, air: .4, sheen: .6, pulse: 6, acid: 160, q: 10, decay: .1, padNote: 0 },
-  { bars: 8, tone: 6000, acidMix: .8, echoFb: .25, stabTone: 400, thin: 20, kick: .85, sub: .8, hats: .5, ride: .5, pads: .6, air: .3, sheen: .3, pulse: 6, acid: 260, q: 12, decay: .12, padNote: 0 },
-  { bars: 8, tone: 11000, acidMix: 1, echoFb: .3, stabTone: 600, thin: 20, kick: 1, sub: 1, hats: .65, ride: .7, open: .5, stab: .6, pads: .7, pulse: 3, acid: 420, q: 14, decay: .14, padNote: 0 },
-  { bars: 8, ramp: 1, tone: 4000, acidMix: .8, echoFb: .5, stabTone: 1200, thin: 160, hats: .2, pads: 1, air: 1, sheen: 1, stab: .7, dubAcid: 1, pulse: 6, acid: 220, q: 15, decay: .3, padNote: -2 },
-  { bars: 8, tone: 7000, acidMix: 1, echoFb: .3, stabTone: 1800, thin: 60, kick: .85, sub: .7, hats: .6, ride: .5, pads: .9, air: .6, pulse: 3, acid: 650, q: 15, decay: .2, padNote: -4 },
-  { bars: 8, tone: 12000, acidMix: 1, echoFb: .4, stabTone: 2400, thin: 20, kick: 1, sub: 1, hats: .8, ride: .8, open: .6, clap: .6, stab: .7, pads: .8, air: .8, clang: 1, peak: 1, pulse: 3, acid: 900, q: 17, decay: .16, padNote: 0 },
-  { bars: 8, tone: 2500, acidMix: .6, echoFb: .35, stabTone: 1000, thin: 90, kick: .8, sub: .6, hats: .45, ride: .4, pads: .6, air: .6, sheen: .6, pulse: 6, acid: 260, q: 12, decay: .12, padNote: 0 },
+  { bars: 8, tone: 2500, acidMix: 0, echoFb: .2, stabTone: 400, thin: 20, kick: 1, hats: .6, open: .3, pads: 0, air: .2, sheen: .3, acid: 150, q: 8, decay: .1, padNote: 0 },
+  { bars: 8, tone: 4000, acidMix: 0, echoFb: .2, stabTone: 400, thin: 20, kick: 1, sub: 1, hats: .7, open: .4, pads: .15, air: .3, sheen: .3, acid: 160, q: 10, decay: .1, padNote: 0 },
+  { bars: 8, tone: 6000, acidMix: .5, echoFb: .3, stabTone: 700, thin: 20, kick: 1, sub: 1, hats: .75, ride: .4, open: .5, stab: .6, pads: .4, air: .3, sheen: .3, pulse: 6, acid: 260, q: 12, decay: .12, padNote: 0 },
+  { bars: 8, tone: 11000, acidMix: 1, echoFb: .3, stabTone: 1200, thin: 20, kick: 1, sub: 1, hats: .8, ride: .6, open: .6, clap: .6, stab: .7, pads: .5, air: .4, sheen: .3, pulse: 3, acid: 420, q: 14, decay: .14, padNote: 0 },
+  { bars: 8, ramp: 2, tone: 4000, acidMix: .6, echoFb: .5, stabTone: 1800, thin: 140, hats: .2, pads: 1, air: 1, sheen: .8, stab: .8, dubAcid: 1, pulse: 6, acid: 220, q: 15, decay: .3, padNote: -2 },
+  { bars: 8, ramp: 1, tone: 9000, acidMix: 1, echoFb: .3, stabTone: 1800, thin: 30, kick: 1, sub: 1, hats: .8, ride: .6, open: .6, clap: .7, stab: .7, pads: .6, air: .5, pulse: 3, acid: 650, q: 15, decay: .2, padNote: -4 },
+  { bars: 8, tone: 12000, acidMix: 1, echoFb: .4, stabTone: 2400, thin: 20, kick: 1, sub: 1, hats: .9, ride: .8, open: .7, clap: .8, stab: .8, pads: .6, air: .6, clang: 1, peak: 1, pulse: 3, acid: 900, q: 17, decay: .16, padNote: 0 },
+  { bars: 8, tone: 3000, acidMix: 0, echoFb: .25, stabTone: 600, thin: 40, kick: 1, sub: .3, hats: .7, open: .4, pads: .05, air: .2, sheen: .2, acid: 200, q: 10, decay: .1, padNote: 0 },
 ];
 // Filter cutoffs glide in octaves over the whole section; levels glide linearly over its first `ramp` bars.
 const SWEEPS = ['tone', 'thin', 'stabTone'];
@@ -811,14 +813,14 @@ function metal(decay, pitch = 1) {
 }
 
 const SOUNDS = {
-  // 909-style kick tuned to the root (A1), a fast punch sweep, and a noise click that HRTF can localise.
+  // Deep house kick in the Kerri Chandler manner: round and boomy, a soft warm knock, a long saturated sub tail on A1,
+  // and a small noise click kept so HRTF can still localise it.
   kick(ctx, o) {
-    const drive = shaper(ctx, o, 2.8);
-    osc(ctx, drive, { f: 110, to: 55, glide: .12, peak: 1, attack: .001, decay: .45 });
-    osc(ctx, drive, { f: 260, to: 55, glide: .03, peak: .8, attack: .001, decay: .07 });
-    osc(ctx, o, { f: 55, peak: .45, attack: .004, decay: .5 });
-    hiss(ctx, o, { type: 'highpass', f: 3000, peak: .3, decay: .008 });
-    hiss(ctx, o, { type: 'bandpass', f: 1800, q: .7, peak: .35, decay: .012 });
+    const warm = shaper(ctx, filter(ctx, o, { f: 2400 }), 2.2);
+    osc(ctx, warm, { f: 125, to: 50, glide: .11, peak: 1, attack: .003, decay: .6 });
+    osc(ctx, warm, { f: 55, peak: .55, attack: .008, decay: .7 });
+    osc(ctx, warm, { f: 210, to: 120, glide: .02, peak: .35, attack: .002, decay: .045 });
+    hiss(ctx, o, { type: 'highpass', f: 3200, peak: .16, decay: .006 });
   },
   // 909-style snare: a tuned body under a bright noise burst.
   snare(ctx, o) {
@@ -1001,7 +1003,7 @@ const bankReady = (async () => {
     variants(1, .5, 2, SOUNDS.denied), variants(1, .8, 1, SOUNDS.reveal), variants(1, 3, 2, SOUNDS.levelUp), variants(1, 5, 2, SOUNDS.win),
     Promise.all([0, 1, 2, 3, 4].map(s => render(1, 2, reward(s)))),
   ]);
-  [bank.kick] = await variants(1, .7, 1, SOUNDS.kick); [bank.hat] = await variants(1, .2, 1, SOUNDS.hat); [bank.ride] = await variants(1, .8, 1, SOUNDS.ride); [bank.openHat] = await variants(1, .3, 1, SOUNDS.openHat); [bank.clap] = await variants(1, .3, 1, SOUNDS.clap); [bank.stab] = await variants(1, .5, 1, SOUNDS.stab); [bank.clang] = await variants(1, .6, 1, SOUNDS.clang);
+  [bank.kick] = await variants(1, .9, 1, SOUNDS.kick); [bank.hat] = await variants(1, .2, 1, SOUNDS.hat); [bank.ride] = await variants(1, .8, 1, SOUNDS.ride); [bank.openHat] = await variants(1, .3, 1, SOUNDS.openHat); [bank.clap] = await variants(1, .3, 1, SOUNDS.clap); [bank.stab] = await variants(1, .5, 1, SOUNDS.stab); [bank.clang] = await variants(1, .6, 1, SOUNDS.clang);
   [[bank.tick], [bank.dubKick], [bank.shaker], [bank.dubChord], [bank.boom], [bank.iron], [bank.crushHat], [bank.bell], [bank.blip], [bank.snare]] = await Promise.all([
     variants(1, .1, 1, SOUNDS.tick), variants(1, .7, 1, SOUNDS.dubKick), variants(1, .15, 1, SOUNDS.shaker), variants(1, .9, 1, SOUNDS.dubChord), variants(1, 1.2, 1, SOUNDS.boom),
     variants(1, .5, 1, SOUNDS.iron), variants(1, .1, 1, SOUNDS.crushHat), variants(1, 1.6, 1, SOUNDS.bell), variants(1, .2, 1, SOUNDS.blip), variants(1, .3, 1, SOUNDS.snare),
