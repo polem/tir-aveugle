@@ -676,6 +676,22 @@ const ear = sprite(canvasTexture(256, 256, ctx => [40, 78, 116].forEach((r, i) =
   ctx.strokeStyle = `rgba(159,227,255,${.9 - i * .3})`; ctx.lineWidth = 5 - i; ctx.beginPath(); ctx.arc(128, 128, r, 0, 7); ctx.stroke();
 })), { opacity: 0, depthTest: false });
 ear.renderOrder = 20; scene.add(ear);
+// With the eyes closed, only an orientation grid shows through the veil: a polar floor grid and a graduated horizon,
+// its long tick on the starting direction. No cube, no scenery.
+const guide = (() => {
+  const points = [], arc = (r, y, a0, a1, n) => { for (let i = 0; i < n; i++) { const a = a0 + (a1 - a0) * i / n, b = a0 + (a1 - a0) * (i + 1) / n; points.push(Math.sin(a) * r, y, -Math.cos(a) * r, Math.sin(b) * r, y, -Math.cos(b) * r); } };
+  [1.5, 3, 4.5, 6, 7.5].forEach(r => arc(r, 0, 0, Math.PI * 2, 64));
+  for (let k = 0; k < 12; k++) { const a = k * Math.PI / 6; points.push(Math.sin(a), 0, -Math.cos(a), Math.sin(a) * 8, 0, -Math.cos(a) * 8); }
+  arc(9, 1.6, 0, Math.PI * 2, 96);
+  for (let k = 0; k < 24; k++) {
+    const a = k * Math.PI / 12, h = k === 0 ? .9 : k % 6 === 0 ? .45 : .18;
+    points.push(Math.sin(a) * 9, 1.6 - h / 2, -Math.cos(a) * 9, Math.sin(a) * 9, 1.6 + h / 2, -Math.cos(a) * 9);
+  }
+  const lines = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(points, 3)),
+    new THREE.LineBasicMaterial({ color: 0x9fe3ff, transparent: true, opacity: 0, depthTest: false, depthWrite: false, fog: false }));
+  lines.renderOrder = 15; lines.frustumCulled = false; lines.visible = false; scene.add(lines);
+  return lines;
+})();
 
 function plate(ctx) {
   const { width, height } = ctx.canvas;
@@ -1734,7 +1750,7 @@ renderer.setAnimationLoop(ms => {
   for (const source of renderer.xr.getSession()?.inputSources ?? []) { const x = source.gamepad?.axes[2] ?? 0; if (Math.abs(x) > .7) flick = Math.sign(x); }
   if (flick && !stickHeld) switchLevel(flick);
   stickHeld = !!flick;
-  veilAmount = closed ? Math.min(veilAmount + dt * 6, 1) : Math.max(veilAmount - dt * 2, 0); veil.material.opacity = veilAmount; veil.visible = ear.visible = veilAmount > 0;
+  veilAmount = closed ? Math.min(veilAmount + dt * 6, 1) : Math.max(veilAmount - dt * 2, 0); veil.material.opacity = veilAmount; veil.visible = ear.visible = guide.visible = veilAmount > 0; guide.material.opacity = veilAmount * .45;
   cam.getWorldPosition(head); veil.position.copy(head); cam.getWorldQuaternion(q);
   bannerTime = Math.max(bannerTime - dt, 0); banner.visible = bannerTime > 0; banner.material.opacity = Math.min(bannerTime, 1);
   banner.position.set(0, .35, -2).applyQuaternion(q).add(head);
@@ -1855,7 +1871,7 @@ $('dots').innerHTML = '<i></i>'.repeat(HITS_PER_LEVEL);
 buildCubes(LEVELS[0].layout); setWorld(WORLDS[0]);
 toMenu();
 // Link every effect's shader behind the menu, so the first shot and the first hit do not stall a frame.
-const dormant = [...debris, ...slugs, ...casings, ...scorches, sparks, shock, shield, banner, ear, veil, panel, clockFace, twin].filter(o => !o.visible);
+const dormant = [...debris, ...slugs, ...casings, ...scorches, sparks, shock, shield, banner, ear, veil, guide, panel, clockFace, twin].filter(o => !o.visible);
 dormant.forEach(o => o.visible = true); renderer.compile(scene, cam); renderer.compile(viewScene, cam); renderer.render(scene, cam); dormant.forEach(o => o.visible = false);
 </script>
 </body>
