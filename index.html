@@ -424,37 +424,46 @@ function beaconSound(dest, note, t) {
   const s = new AudioBufferSourceNode(ac, { buffer: bank.beacon[note] }); s.connect(dest); s.start(t);
 }
 
-// ---------- Music: procedural trance. Closing the eyes drowns it; only the beat stays clear, played from the target ----------
+// ---------- Music: deep Detroit techno on a 909, M1-style organ stabs and string pads. Closing the eyes drowns it; only the beat stays clear, played from the target ----------
 const hz = m => 440 * 2 ** ((m - 69) / 12);
-const CHORDS = [[57, 60, 64, 69], [57, 60, 65, 69], [55, 60, 64, 67], [55, 59, 62, 67]], ROOTS = [33, 29, 36, 31], ARP = [0, 2, 1, 3, 2, 1, 3, 2];
+// Fm9, Dbmaj7, Eb6/9, Cm7: minor-ninth chords voiced close, under a low sub-bass line.
+const CHORDS = [[56, 60, 63, 67], [56, 60, 61, 65], [55, 58, 63, 65], [55, 58, 60, 63]], ROOTS = [29, 25, 27, 24];
+const BASS = { 2: 0, 3: 0, 6: 0, 7: 12, 10: 0, 11: 0, 14: 0, 15: 7 }, STABS = [3, 6, 10, 14];
+const HAT_ACCENT = [0, .35, .6, .35];
 
 function initMusic() {
   const lowpass = new BiquadFilterNode(ac, { frequency: 16000, Q: 1.5 }), gain = new GainNode(ac, { gain: 0 }), kick = new GainNode(ac, { gain: 0 });
-  lowpass.connect(gain); out(gain, .3); kick.connect(master);
+  lowpass.connect(gain); out(gain, .25); kick.connect(master);
   const pump = new GainNode(ac); pump.connect(lowpass);
-  const padFilter = new BiquadFilterNode(ac, { frequency: 1200, Q: .8 }), padGain = new GainNode(ac, { gain: .045 });
-  padFilter.connect(padGain); padGain.connect(pump);
-  const sweep = new OscillatorNode(ac, { frequency: .05 }), depth = new GainNode(ac, { gain: 700 });
+  // String ensemble: each chord swells in slowly rather than cutting in.
+  const padFilter = new BiquadFilterNode(ac, { frequency: 900, Q: .5 }), padGain = new GainNode(ac, { gain: .04 }), padSwell = new GainNode(ac);
+  padFilter.connect(padSwell); padSwell.connect(padGain); padGain.connect(pump);
+  const sweep = new OscillatorNode(ac, { frequency: .03 }), depth = new GainNode(ac, { gain: 400 });
   sweep.connect(depth); depth.connect(padFilter.frequency); sweep.start();
-  const pad = CHORDS[0].flatMap((m, i) => [-14, 14].map(detune => {
-    const o = new OscillatorNode(ac, { type: 'sawtooth', frequency: hz(m), detune });
-    o.connect(pan(ac, padFilter, detune > 0 ? .5 : -.5)); o.start(); return o;
+  const oscillators = (options, notes, dest, detunes) => notes.flatMap(m => detunes.map(detune => {
+    const o = new OscillatorNode(ac, { ...options, frequency: hz(m), detune });
+    o.connect(detunes.length > 1 ? pan(ac, dest, Math.sign(detune) * .5) : dest); o.start(); return o;
   }));
-  const voice = (type, f, q, level, dest) => {
-    const o = new OscillatorNode(ac, { type }), env = new GainNode(ac, { gain: 0 });
-    o.connect(filter(ac, env, { f, q })); env.connect(dest); o.start();
-    return { o, env, level };
+  const voice = (level, f, q, dest) => {
+    const env = new GainNode(ac, { gain: 0 }); env.connect(dest);
+    return { env, level, input: filter(ac, env, { f, q }) };
   };
-  const echo = new DelayNode(ac, { delayTime: .34 }), feedback = new GainNode(ac, { gain: .35 });
-  echo.connect(feedback); feedback.connect(echo); echo.connect(pan(ac, pump, .4));
-  const arp = voice('square', 2600, 2, .05, pump); arp.env.connect(echo);
-  const bass = voice('sawtooth', 420, 5, .16, pump);
-  const hats = new GainNode(ac, { gain: .12 }); hats.connect(pan(ac, lowpass, -.2));
-  return { lowpass, gain, kick, pump, pad, arp, bass, hats };
+  // House organ in the M1 manner: sine drawbars with a bright upper partial, struck short. Its echo darkens on each repeat.
+  const organ = new PeriodicWave(ac, { real: new Float32Array(9), imag: Float32Array.of(0, 1, .7, .35, .45, 0, .15, 0, .25) });
+  const echo = new DelayNode(ac, { delayTime: .3, maxDelayTime: 1 }), feedback = new GainNode(ac, { gain: .35 });
+  echo.connect(filter(ac, filter(ac, feedback, { type: 'highpass', f: 300 }), { f: 1400 })); feedback.connect(echo); echo.connect(pan(ac, pump, .45));
+  const stab = voice(.06, 5000, .7, pump); stab.env.connect(echo);
+  const bass = voice(.22, 260, 7, pump);
+  const hats = new GainNode(ac, { gain: .1 }); hats.connect(pan(ac, lowpass, -.25));
+  return {
+    lowpass, gain, kick, pump, echo, hats, stab, bass, padSwell,
+    pad: oscillators({ type: 'sawtooth' }, CHORDS[0], padFilter, [-11, 11]),
+    stabNotes: oscillators({ periodicWave: organ }, CHORDS[0], stab.input, [0]),
+    bassNote: oscillators({ type: 'sawtooth' }, [ROOTS[0]], bass.input, [0])[0],
+  };
 }
 
-function note(v, f, t, decay) {
-  v.o.frequency.setValueAtTime(f, t);
+function gate(v, t, decay) {
   v.env.gain.setValueAtTime(0, t); v.env.gain.linearRampToValueAtTime(v.level, t + .004); v.env.gain.setTargetAtTime(0, t + .01, decay);
 }
 
@@ -465,24 +474,30 @@ function trigger(buffer, dest, t, gain = 1) {
 // Lookahead scheduler: steps are sixteenth notes, queued a little ahead so timer jitter never reaches the beat.
 let step = 0, nextStep = 0;
 function schedule() {
-  const sixteenth = 15 / (128 + 2 * level);
+  const sixteenth = 15 / (130 + level);
   if (nextStep < ac.currentTime) nextStep = ac.currentTime + .02;
   for (; nextStep < ac.currentTime + .12; nextStep += sixteenth, step++) playStep(step, nextStep, sixteenth);
 }
 
 function playStep(i, t, sixteenth) {
-  const chord = Math.floor(i / 32) % 4, beat = i % 4;
-  if (i % 32 === 0) music.pad.forEach((o, k) => o.frequency.setTargetAtTime(hz(CHORDS[chord][k >> 1]), t, .06));
+  const chord = Math.floor(i / 32) % 4, bar = i % 16, beat = i % 4;
+  if (i % 32 === 0) {
+    music.pad.forEach((o, k) => o.frequency.setTargetAtTime(hz(CHORDS[chord][k >> 1]), t, .25));
+    music.padSwell.gain.setValueAtTime(.3, t); music.padSwell.gain.setTargetAtTime(1, t, sixteenth * 6);
+    music.stabNotes.forEach((o, k) => o.frequency.setValueAtTime(hz(CHORDS[chord][k]), t));
+    music.echo.delayTime.setValueAtTime(sixteenth * 3, t);
+  }
   if (beat === 0) {
     trigger(bank.kick, music.kick, t);
-    music.pump.gain.setValueAtTime(.2, t); music.pump.gain.linearRampToValueAtTime(1, t + sixteenth * 3);
+    music.pump.gain.setValueAtTime(.55, t); music.pump.gain.linearRampToValueAtTime(1, t + sixteenth * 3);
     if (!finished) { trigger(bank.kick, sources.target, t, .8); beaconSound(sources.target, beaconNote(), t); }
-  } else note(music.bass, hz(ROOTS[chord] + (beat === 2 ? 12 : 0)), t, sixteenth * .4);
-  if (beat === 2) {
-    trigger(bank.hat, music.hats, t);
-    if (!finished && LEVELS[level].decoy) trigger(bank.clap, sources.decoy, t, .7);
   }
-  note(music.arp, hz(CHORDS[chord][ARP[i % 8]] + 12), t, sixteenth * .5);
+  if (bar in BASS) { music.bassNote.frequency.setValueAtTime(hz(ROOTS[chord] + 12 + BASS[bar]), t); gate(music.bass, t, sixteenth * .45); }
+  if (STABS.includes(bar)) gate(music.stab, t, sixteenth * .7);
+  if (beat === 2) {
+    trigger(bank.openHat, music.hats, t);
+    if (!finished && LEVELS[level].decoy) trigger(bank.clap, sources.decoy, t, .7);
+  } else if (beat) trigger(bank.hat, music.hats, t, HAT_ACCENT[beat]);
 }
 
 // ---------- Sound bank: layered effects pre-rendered offline, several variants each ----------
@@ -543,17 +558,29 @@ function comb(ctx, dest, { delay, to, glide = 1, feedback = .8 }) {
   return input;
 }
 
+// Inharmonic square cluster, the metallic core of drum-machine cymbals.
+function metal(decay) {
+  return (ctx, o) => {
+    const band = filter(ctx, filter(ctx, envGain(ctx, o, 0, .9, .001, decay), { type: 'highpass', f: 7000 }), { type: 'bandpass', f: 10000, q: .8 });
+    [205.3, 304.4, 369.6, 522.7, 540, 800].forEach(f => osc(ctx, band, { type: 'square', f: f * 1.6, peak: .3, attack: .0005, decay: decay * 2 }));
+    hiss(ctx, band, { type: 'highpass', f: 8000, peak: .25, decay });
+  };
+}
+
 const SOUNDS = {
+  // 909-style kick: tuned sine swept down from a click, slightly driven.
   kick(ctx, o) {
-    osc(ctx, shaper(ctx, o, 2), { f: 160, to: 46, glide: .07, peak: 1, attack: .001, decay: .38 });
-    hiss(ctx, o, { type: 'highpass', f: 2500, peak: .4, decay: .01 });
+    const drive = shaper(ctx, o, 1.6);
+    osc(ctx, drive, { f: 240, to: 50, glide: .05, peak: 1, attack: .001, decay: .55 });
+    osc(ctx, filter(ctx, o, { f: 4000 }), { type: 'square', f: 900, peak: .25, attack: .0005, decay: .006 });
+    hiss(ctx, o, { type: 'highpass', f: 3000, peak: .3, decay: .008 });
   },
-  // Decoy: a dry clap, a different timbre from the target's blip.
+  // 909-style clap: a few smeared bursts and a short room tail.
   clap(ctx, o) {
-    [0, .011, .023].forEach(t => hiss(ctx, o, { t, type: 'bandpass', f: 1400, q: 1.2, peak: .8, decay: .012 }));
-    hiss(ctx, o, { t: .03, type: 'bandpass', f: 1200, q: .9, peak: .5, decay: .14 });
+    [0, .009, .019, .03].forEach(t => hiss(ctx, o, { t, type: 'bandpass', f: 1100, q: 1.4, peak: .8, decay: .01 }));
+    hiss(ctx, o, { t: .035, type: 'bandpass', f: 1000, q: 1, peak: .55, decay: .18 });
   },
-  hat(ctx, o) { hiss(ctx, o, { type: 'highpass', f: 7500, peak: .7, attack: .002, decay: .07 }); },
+  hat: metal(.045), openHat: metal(.26),
   // Heavy railgun: short crack, low rail resonance, chest-deep boom and sub drop, long rumble, then a heavy clunk and a low charge.
   shot(ctx, o) {
     const bus = shaper(ctx, o, 2.5);
@@ -692,7 +719,7 @@ const bankReady = (async () => {
     Promise.all([0, 1, 2, 3, 4].map(s => render(1, 2, reward(s)))),
   ]);
   bank.beacon = Object.fromEntries(await Promise.all([350, 700, 1400].map(async n => [n, await render(.3, 1, beacon(n))])));
-  [bank.kick] = await variants(1, .5, 1, SOUNDS.kick); [bank.hat] = await variants(1, .2, 1, SOUNDS.hat); [bank.clap] = await variants(1, .3, 1, SOUNDS.clap);
+  [bank.kick] = await variants(1, .7, 1, SOUNDS.kick); [bank.hat] = await variants(1, .2, 1, SOUNDS.hat); [bank.openHat] = await variants(1, .5, 1, SOUNDS.openHat); [bank.clap] = await variants(1, .3, 1, SOUNDS.clap);
   bank.ambience = seamless(await render(AMBIENCE_LOOP + 2, 2, suitAmbience), AMBIENCE_LOOP, 2);
 })();
 
