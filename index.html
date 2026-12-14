@@ -428,6 +428,14 @@ const ROOT = 33;
 // Sixteenth step -> [semitones above the root, length in sixteenths]. Mechanical: off the kick, one octave jump, one half step.
 const BASS = { 2: [0, 2], 3: [0, 1], 6: [0, 2], 7: [12, 1], 10: [0, 2], 11: [0, 1], 14: [1, 2] };
 const METAL = [7, 13];
+// The track loops through these sections; the target's own beat never stops, only the mix around it changes.
+const ARRANGEMENT = [
+  { bars: 8, kick: .75, bass: 1, hats: .5 },
+  { bars: 8, kick: 1, bass: 1, hats: 1, metal: 1, ride: 1, pads: .5 },
+  { bars: 4, hats: .25, pads: 1, riser: true },
+  { bars: 4, kick: .85, hats: 1, pads: 1, riser: true },
+  { bars: 8, kick: 1, bass: 1, hats: 1, metal: 1, ride: 1, pads: 1, air: 1 },
+].flatMap(section => Array(section.bars).fill(section));
 const HAT_ACCENT = [0, .3, .55, .3];
 
 function initMusic() {
@@ -444,6 +452,17 @@ function initMusic() {
     o.connect(detunes.length > 1 ? pan(ac, dest, Math.sign(detune) * .6) : dest); o.start(); return o;
   }));
   oscillators('sawtooth', [ROOT + 12, ROOT + 24], padFilter, [-9, 9]); oscillators('sawtooth', [ROOT + 36], ringMod(ac, padFilter, 293), [-5, 5]);
+  // Second drone, a detuned square choir on the same note, and a high whistling band of noise: both fade in with the sections.
+  const pads = new GainNode(ac, { gain: 0 }), padsFilter = new BiquadFilterNode(ac, { frequency: 1100, Q: 1 });
+  padsFilter.connect(pads); pads.connect(pump); depth.connect(padsFilter.frequency);
+  oscillators('square', [ROOT + 24, ROOT + 36], padsFilter, [-15, -6, 6, 15]);
+  const wash = new AudioBufferSourceNode(ac, { buffer: noiseBuffer(ac, 4, 2), loop: true }); wash.start();
+  const air = new GainNode(ac, { gain: 0 }), airFilter = new BiquadFilterNode(ac, { type: 'bandpass', frequency: 3200, Q: 9 });
+  wash.connect(airFilter); airFilter.connect(air); air.connect(lowpass);
+  const airSweep = new GainNode(ac, { gain: 1500 }); sweep.connect(airSweep); airSweep.connect(airFilter.frequency);
+  // Riser across the break: noise whose band climbs until the drop.
+  const riser = new GainNode(ac, { gain: 0 }), riserFilter = new BiquadFilterNode(ac, { type: 'bandpass', frequency: 300, Q: 3 });
+  wash.connect(riserFilter); riserFilter.connect(riser); riser.connect(lowpass);
   // Bass: a sine sub under a driven saw whose resonant filter opens on each note.
   const bassEnv = new GainNode(ac, { gain: 0 }), bassFilter = new BiquadFilterNode(ac, { frequency: 180, Q: 6 }), bassSaw = new GainNode(ac, { gain: .5 });
   bassEnv.connect(pump); bassFilter.connect(bassEnv); bassSaw.connect(shaper(ac, bassFilter, 4));
@@ -454,7 +473,7 @@ function initMusic() {
   const hats = new GainNode(ac, { gain: .09 }); hats.connect(pan(ac, lowpass, -.25));
   const ride = new GainNode(ac, { gain: .07 }); ride.connect(pan(ac, lowpass, .3));
   return {
-    lowpass, gain, kick, pump, hats, ride, bassEnv, bassFilter, rumble, metal,
+    lowpass, gain, kick, pump, hats, ride, bassEnv, bassFilter, rumble, metal, pads, air, riser, riserFilter,
     bass: [...oscillators('sawtooth', [ROOT + 12], bassSaw, [0]), ...oscillators('sine', [ROOT], bassEnv, [0])],
   };
 }
@@ -479,19 +498,35 @@ function schedule() {
 }
 
 function playStep(i, t, sixteenth) {
-  const bar = i % 16, beat = i % 4;
+  const bar = i % 16, beat = i % 4, barIndex = Math.floor(i / 16) % ARRANGEMENT.length;
+  const section = ARRANGEMENT[barIndex], previous = ARRANGEMENT[(barIndex + ARRANGEMENT.length - 1) % ARRANGEMENT.length];
+  if (bar === 0) {
+    music.pads.gain.setTargetAtTime((section.pads ?? 0) * .035, t, 1.5);
+    music.air.gain.setTargetAtTime((section.air ?? 0) * .05, t, 2.5);
+    if (section !== previous && section.riser && !previous.riser) {
+      const end = t + ARRANGEMENT.filter(s => s.riser).length * 16 * sixteenth;
+      music.riserFilter.frequency.setValueAtTime(300, t); music.riserFilter.frequency.exponentialRampToValueAtTime(6000, end);
+      music.riser.gain.setValueAtTime(0, t); music.riser.gain.linearRampToValueAtTime(.06, end);
+    }
+    if (!section.riser && previous.riser) {
+      music.riser.gain.cancelScheduledValues(t); music.riser.gain.setValueAtTime(0, t);
+      trigger(bank.clang, music.metal, t, 1.5);
+    }
+  }
   if (beat === 0) {
-    trigger(bank.kick, music.kick, t); trigger(bank.kick, music.rumble, t);
-    music.pump.gain.setValueAtTime(.4, t); music.pump.gain.linearRampToValueAtTime(1, t + sixteenth * 3);
+    if (section.kick) {
+      trigger(bank.kick, music.kick, t, section.kick); trigger(bank.kick, music.rumble, t, section.kick);
+      music.pump.gain.setValueAtTime(.4, t); music.pump.gain.linearRampToValueAtTime(1, t + sixteenth * 3);
+    }
     if (!finished) trigger(bank.kick, sources.target, t, .8, beatRate());
   }
-  if (bar in BASS) bassNote(hz(ROOT + BASS[bar][0]), t, BASS[bar][1] * sixteenth);
+  if (section.bass && bar in BASS) bassNote(hz(ROOT + BASS[bar][0]), t, BASS[bar][1] * sixteenth);
   if (beat === 2) {
-    trigger(bank.ride, music.ride, t);
+    if (section.ride) trigger(bank.ride, music.ride, t);
     if (!finished && LEVELS[level].decoy) trigger(bank.ride, sources.decoy, t, .8);
   }
-  if (beat) { trigger(bank.hat, music.hats, t, HAT_ACCENT[beat]); if (!finished) trigger(bank.hat, sources.target, t, HAT_ACCENT[beat], beatRate()); }
-  if (METAL.includes(bar)) trigger(bank.clang, music.metal, t);
+  if (beat) { trigger(bank.hat, music.hats, t, HAT_ACCENT[beat] * section.hats); if (!finished) trigger(bank.hat, sources.target, t, HAT_ACCENT[beat], beatRate()); }
+  if (section.metal && METAL.includes(bar)) trigger(bank.clang, music.metal, t);
 }
 
 // ---------- Sound bank: layered effects pre-rendered offline, several variants each ----------
