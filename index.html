@@ -310,7 +310,9 @@ const armor = bumpMaps(256, 3, ctx => {
 });
 const armorMat = new THREE.MeshStandardMaterial({ color: 0xb4bac4, metalness: .85, roughness: .8, roughnessMap: armor.height, normalMap: armor.normal });
 // Eight armour blocks around a glowing core: the light shows through the slits between them.
-const cubeGeo = mergeGeometries([-1, 1].flatMap(x => [-1, 1].flatMap(y => [-1, 1].map(z => new RoundedBoxGeometry(.35, .35, .35, 2, .035).translate(x * .225, y * .225, z * .225)))));
+const blockGeo = new RoundedBoxGeometry(.35, .35, .35, 2, .035);
+const CORNERS = [-1, 1].flatMap(x => [-1, 1].flatMap(y => [-1, 1].map(z => new THREE.Vector3(x, y, z).multiplyScalar(.225))));
+const cubeGeo = mergeGeometries(CORNERS.map(corner => blockGeo.clone().translate(corner.x, corner.y, corner.z)));
 const coreGeo = new THREE.BoxGeometry(.68, .68, .68);
 const underglow = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
   map: canvasTexture(128, 128, ctx => {
@@ -326,7 +328,7 @@ function buildCubes(layout) {
   carousel.rotation.y = 0;
   cubes = layout.map(p => {
     const c = new THREE.Mesh(cubeGeo, armorMat), core = new THREE.Mesh(coreGeo, new THREE.MeshBasicMaterial({ toneMapped: false }));
-    c.castShadow = c.receiveShadow = core.castShadow = true; c.add(core); c.position.copy(p); carousel.add(c); return c;
+    c.castShadow = c.receiveShadow = core.castShadow = true; c.userData.gone = 9; c.add(core); c.position.copy(p); carousel.add(c); return c;
   });
 }
 
@@ -742,16 +744,7 @@ function finishLevel() {
   announce('Parcours terminé', 'Bravo', 'Gâchette pour rejouer');
 }
 
-let glow = 0, missGlow = 0, missCube = null, hitCube = null;
-const halo = sprite(canvasTexture(128, 128, ctx => {
-  const grad = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
-  grad.addColorStop(0, 'rgba(255,255,255,1)'); grad.addColorStop(.3, 'rgba(255,220,130,.8)'); grad.addColorStop(1, 'rgba(255,180,70,0)');
-  ctx.fillStyle = grad; ctx.fillRect(0, 0, 128, 128);
-}), { opacity: 0, depthTest: false, blending: THREE.AdditiveBlending });
-halo.renderOrder = 20; scene.add(halo);
-const burst = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([...Array(180)].map(() => Math.random() * 2 - 1), 3)),
-  new THREE.PointsMaterial({ color: 0xffd58a, size: .07, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
-burst.frustumCulled = false; burst.visible = false; scene.add(burst);
+let missGlow = 0, missCube = null;
 
 const GRAVITY = 6, SLUG_SPEED = 70;
 const softDot = canvasTexture(64, 64, ctx => {
@@ -840,6 +833,31 @@ viewSun.position.copy(SUN); viewFlash.position.z = .15; view.muzzle.add(viewFlas
 viewScene.environment = scene.environment; viewFill.position.set(-1, .6, 1); holder.add(view.group, viewFill, viewFill.target); viewScene.add(viewSun, holder); scene.add(flashLight); cam.userData.weapon = view; view.group.scale.setScalar(.8);
 let flashAge = 1, lagYaw = 0, lagPitch = 0, lastYaw = 0, lastPitch = 0;
 
+// A hit shatters the cube into its eight armour blocks plus shards and hot fragments. One fixed pool: a second blast reuses it.
+function makeDebris(geo, mat, count, radius) {
+  const set = new THREE.InstancedMesh(geo, mat, count); set.visible = set.frustumCulled = false; set.castShadow = true;
+  set.userData.bits = [...Array(count)].map(() => ({ position: new THREE.Vector3(), velocity: new THREE.Vector3(), quaternion: new THREE.Quaternion(), axis: new THREE.Vector3(), radius }));
+  scene.add(set); return set;
+}
+const hotMat = new THREE.MeshStandardMaterial({ color: 0x2a1404, emissive: 0xffb547 }), shardGeo = new THREE.TetrahedronGeometry(.07);
+const plates = makeDebris(blockGeo, armorMat, 8, .17), debris = [plates, makeDebris(shardGeo, armorMat, 14, .04), makeDebris(shardGeo, hotMat, 8, .04)];
+const shock = sprite(canvasTexture(128, 128, ctx => {
+  ctx.strokeStyle = ctx.shadowColor = '#ffc680'; ctx.shadowBlur = 8; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(64, 64, 52, 0, 7); ctx.stroke();
+}), { opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending });
+scene.add(shock);
+const spinStep = new THREE.Quaternion();
+let blastAge = 9;
+function explode(center, orientation) {
+  blastAge = flashAge = 0; flashLight.position.copy(center); shock.position.copy(center);
+  emit(center, { color: 0xffe2b0, size: 1.8, life: .12, additive: true }); emit(center, { color: 0xff9a40, size: .7, life: .4, grow: 5, additive: true });
+  debris.forEach(set => set.userData.bits.forEach((bit, i) => {
+    bit.axis.randomDirection(); bit.rate = rand(3, 12); bit.landed = false; bit.quaternion.copy(orientation);
+    if (set === plates) { bit.size = 1; bit.position.copy(CORNERS[i]).applyQuaternion(orientation); bit.velocity.copy(bit.position).normalize().multiplyScalar(rand(2, 4)); bit.position.add(center); }
+    else { bit.size = rand(.5, 1.4); bit.velocity.randomDirection().multiplyScalar(rand(3, 7)); bit.position.copy(center); }
+    bit.velocity.y += 1;
+  }));
+}
+
 const origin = new THREE.Vector3(), dir = new THREE.Vector3(), q = new THREE.Quaternion(), w = new THREE.Vector3();
 function shoot(obj) {
   if (!ac) return;
@@ -857,8 +875,8 @@ function shoot(obj) {
   const pos = targetPosition().clone(), hit = best === target && bestAngle < LEVELS[level].tol * DEG;
 
   if (hit) {
-    const cube = cubes[target], count = ++hits;
-    launch(muzzle, pos, () => { halo.position.copy(pos); burst.position.copy(pos); hitCube = cube; glow = 1; sfx.hit(pos, count); });
+    const cube = cubes[target], count = ++hits, orientation = cube.getWorldQuaternion(new THREE.Quaternion());
+    launch(muzzle, pos, () => { explode(pos, orientation); cube.userData.gone = 0; sfx.hit(pos, count); });
     if (hits === HITS_PER_LEVEL) { finishLevel(); return; }
   } else {
     const reach = -origin.y / dir.y, ground = dir.y < -.02 ? origin.clone().addScaledVector(dir, Math.min(reach, 40)) : null;
@@ -920,15 +938,28 @@ renderer.setAnimationLoop(ms => {
   bannerTime = Math.max(bannerTime - dt, 0); banner.visible = bannerTime > 0; banner.material.opacity = Math.min(bannerTime, 1);
   banner.position.set(0, .35, -2).applyQuaternion(q).add(head);
   ear.position.set(0, 0, -2).applyQuaternion(q).add(head); ear.material.opacity = veilAmount * .8; ear.scale.setScalar(.34 + Math.sin(ms / 240) * .03);
-  glow = Math.max(glow - dt / .5, 0); halo.material.opacity = glow; halo.scale.setScalar(1.5 + (1 - glow) * 2);
-  burst.visible = glow > 0; burst.material.opacity = glow; burst.scale.setScalar(.4 + (1 - glow) * 1.6);
+  blastAge += dt; shock.material.opacity = Math.max(1 - blastAge / .45, 0); shock.scale.setScalar(.5 + blastAge * 11); hotMat.emissiveIntensity = 4 * Math.exp(-blastAge * 1.2);
+  const shrink = 1 - smooth(blastAge, 3.5, 4.5);
+  debris.forEach(set => {
+    if (!(set.visible = shrink > 0)) return;
+    set.userData.bits.forEach((bit, i) => {
+      bit.velocity.y -= GRAVITY * dt; bit.position.addScaledVector(bit.velocity, dt); bit.quaternion.premultiply(spinStep.setFromAxisAngle(bit.axis, bit.rate * dt));
+      const floor = height(bit.position.x, bit.position.z) + bit.radius * bit.size;
+      if (bit.position.y < floor) {
+        if (!bit.landed) { bit.landed = true; emit(bit.position, { color: 0xc9955c, size: .15, life: .7, grow: 3, gravity: 2, opacity: .45, spread: .6, lift: .8 }); }
+        bit.position.y = floor; bit.velocity.multiplyScalar(.65).y *= -.6; bit.rate *= .5;
+      }
+      set.setMatrixAt(i, glowMatrix.compose(bit.position, bit.quaternion, w.setScalar(bit.size * shrink)));
+    });
+    set.instanceMatrix.needsUpdate = true;
+  });
   missGlow = Math.max(missGlow - dt / .8, 0);
   cubes.forEach((c, i) => {
-    const m = c === missCube ? missGlow : 0;
-    c.rotation.y += dt * .5; c.children[0].material.color.setRGB(1, .46 * (1 - m), .06 * (1 - m));
-    c.scale.setScalar(c === hitCube ? 1 + Math.sin(glow * Math.PI) * .3 : 1);
+    const m = c === missCube ? missGlow : 0, back = smooth(c.userData.gone += dt, 1.6, 2);
+    c.rotation.y += dt * .5; c.children[0].material.color.setRGB(1, .46 * (1 - m) + 1 - back, .06 * (1 - m) + 1 - back);
+    c.visible = back > 0; c.scale.setScalar(back * (1 + .25 * Math.sin(back * Math.PI)));
     c.getWorldPosition(w); underglow.setMatrixAt(i, glowMatrix.makeScale(1.1 + w.y * .3, 1, 1.1 + w.y * .3).setPosition(w.x, 0, w.z));
-    underglow.setColorAt(i, sand.setRGB(1 + m * 2, .46 * (1 - m), .06 * (1 - m)).multiplyScalar(.4 / (1 + w.y)));
+    underglow.setColorAt(i, sand.setRGB(1 + m * 2, .46 * (1 - m), .06 * (1 - m)).multiplyScalar(.4 * back / (1 + w.y)));
   });
   underglow.count = cubes.length; underglow.instanceMatrix.needsUpdate = underglow.instanceColor.needsUpdate = true;
   panel.visible = renderer.xr.isPresenting;
