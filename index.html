@@ -447,7 +447,7 @@ const ARRANGEMENT = [
 
 function initMusic() {
   const gain = new GainNode(ac, { gain: 0 }), kick = new GainNode(ac, { gain: 0 });
-  out(gain, .12); kick.connect(master);
+  out(gain, .12); out(kick, .3);
   const lowpass = new BiquadFilterNode(ac, { frequency: 11500, Q: 1.5 }); lowpass.connect(filter(ac, gain, { type: 'highpass', f: 30 }));
   const drive = shaper(ac, lowpass, 1.8), pump = new GainNode(ac); pump.connect(lowpass);
   const bus = (level, dest, x = 0) => { const g = new GainNode(ac, { gain: level }); g.connect(x ? pan(ac, dest, x) : dest); return g; };
@@ -483,7 +483,7 @@ function initMusic() {
   const subEnv = new GainNode(ac, { gain: 0 }); subEnv.connect(drive);
   oscillators('sine', [ROOT], subEnv, [0]);
   // Rumble: the kick through a dark mono reverb, breathing with the pump.
-  const rumble = new GainNode(ac, { gain: .5 }), room = new ConvolverNode(ac, { buffer: noiseBuffer(ac, 1.4, 1, x => Math.pow(1 - x, 2)) });
+  const rumble = new GainNode(ac, { gain: .7 }), room = new ConvolverNode(ac, { buffer: noiseBuffer(ac, 1.4, 1, x => Math.pow(1 - x, 2)) });
   rumble.connect(room); room.connect(filter(ac, shaper(ac, pump, 3), { f: 140, q: .8 }));
   const parts = {
     hats: bus(.07, drive, -.25), open: bus(.06, drive, .2), clap: bus(.1, drive), rim: bus(.06, drive, .35),
@@ -634,9 +634,10 @@ function metal(decay, pitch = 1) {
 const SOUNDS = {
   // 909-style kick tuned to the root (A1), a fast punch sweep, and a noise click that HRTF can localise.
   kick(ctx, o) {
-    const drive = shaper(ctx, o, 2.2);
-    osc(ctx, drive, { f: 110, to: 55, glide: .12, peak: 1, attack: .001, decay: .36 });
-    osc(ctx, drive, { f: 300, to: 60, glide: .025, peak: .7, attack: .001, decay: .05 });
+    const drive = shaper(ctx, o, 2.8);
+    osc(ctx, drive, { f: 110, to: 55, glide: .12, peak: 1, attack: .001, decay: .45 });
+    osc(ctx, drive, { f: 260, to: 55, glide: .03, peak: .8, attack: .001, decay: .07 });
+    osc(ctx, o, { f: 55, to: 50, glide: .3, peak: .45, attack: .004, decay: .5 });
     hiss(ctx, o, { type: 'highpass', f: 3000, peak: .3, decay: .008 });
     hiss(ctx, o, { type: 'bandpass', f: 1800, q: .7, peak: .35, decay: .012 });
   },
