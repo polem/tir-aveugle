@@ -19,8 +19,9 @@ button{font:inherit;background:#ffb547;color:#14233a;border:0;border-radius:6px;
 <p>Ordinateur : souris pour viser, clic pour tirer, Espace (maintenu) pour fermer les yeux.<br>Quest : gâchette pour tirer, bouton de prise (maintenu) pour fermer les yeux. Casque audio obligatoire.</p>
 <button id="go">Jouer</button>
 </div>
-<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
-<script>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
 const R=new THREE.WebGLRenderer({antialias:true});R.setSize(innerWidth,innerHeight);R.xr.enabled=true;document.body.appendChild(R.domElement);
 const scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(75,innerWidth/innerHeight,.05,60);
 scene.background=new THREE.Color(0x14233a);cam.position.y=1.6;cam.rotation.order='YXZ';scene.add(cam);
