@@ -241,7 +241,7 @@ const sprite = (map, opts) => new THREE.Sprite(new THREE.SpriteMaterial({ map, t
 
 // Scratch objects, reused so the frame loop allocates nothing.
 const v = new THREE.Vector3(), w = new THREE.Vector3(), normal = new THREE.Vector3(), origin = new THREE.Vector3(), dir = new THREE.Vector3();
-const head = new THREE.Vector3(), forward = new THREE.Vector3(), up = new THREE.Vector3(), toTarget = new THREE.Vector3();
+const lastLook = new THREE.Quaternion(), head = new THREE.Vector3(), forward = new THREE.Vector3(), up = new THREE.Vector3(), toTarget = new THREE.Vector3();
 const q = new THREE.Quaternion(), spinStep = new THREE.Quaternion(), matrix = new THREE.Matrix4(), tint = new THREE.Color();
 
 function bumpMaps(size, strength, draw) {
@@ -814,6 +814,9 @@ const TRACKS = [
     seq: [0, 12, 1, 12, 0, 13], voice: 'sawtooth', env: 2000, q: .8, drive: 4, ring: 619, air: 2093, stab: 'stab', stabSteps: [3], stabEvery: 2,
     clangSteps: [7, 13], mix: { pads: .2, drone: 1.2, sheen: 1.8, clang: 2, stab: .6, seq: 1.2, rumble: .25, air: .6, open: .5 } },
 ];
+// Adaptive layer, after Endel: the track reacts to the player rather than only to the clock.
+// agitation: how fast the head turns; depth: how long the eyes have been closed; tension: after a miss; night: the local hour.
+const mood = { agitation: 0, depth: 0, tension: 0, night: 0 };
 const track = () => TRACKS[level], transpose = () => 2 ** ((track().root - ROOT) / 12), mixOf = key => track().mix?.[key] ?? 1;
 // Counter-bassline: a discreet four-bar support under the track, long notes on the off-beats, mostly the root.
 // Sixteenth step -> [semitones from the root, length in sixteenths, velocity].
@@ -858,7 +861,9 @@ function initMusic() {
   const eyes = new BiquadFilterNode(ac, { frequency: 11500, Q: 1.5 }); eyes.connect(filter(ac, gain, { type: 'highpass', f: 30 }));
   // Slow tone filters across the arrangement, ahead of the eyes-closed filter.
   const thin = new BiquadFilterNode(ac, { type: 'highpass', frequency: 20, Q: .8 }), lowpass = new BiquadFilterNode(ac, { frequency: 1200, Q: 1.2 });
-  lowpass.connect(thin); thin.connect(eyes);
+  // Mood: the adaptive layer (see `mood` below) closes this filter when the player turns fast.
+  const moodFilter = new BiquadFilterNode(ac, { frequency: 18000, Q: .7 });
+  lowpass.connect(thin); thin.connect(moodFilter); moodFilter.connect(eyes);
   const drive = shaper(ac, lowpass, 1.8), pump = new GainNode(ac); pump.connect(lowpass);
   const bus = (level, dest, x = 0) => { const g = new GainNode(ac, { gain: level }); g.connect(x ? pan(ac, dest, x) : dest); return g; };
   // Dub delay: each repeat is thinner and dirtier. Only stab, clang, clap and the break's acid feed it, never the beat.
@@ -872,7 +877,8 @@ function initMusic() {
     o.connect(detunes.length > 1 ? pan(ac, dest, Math.sign(detune) * .6) : dest); o.start(); return o;
   }));
   // Drone on the root under a slowly drifting resonant filter; the ring-modulated top only in the sparse sections.
-  const padHighpass = filter(ac, pump, { type: 'highpass', f: 200 });
+  const calm = new GainNode(ac); calm.connect(pump);
+  const padHighpass = filter(ac, calm, { type: 'highpass', f: 200 });
   const padFilter = new BiquadFilterNode(ac, { frequency: 420, Q: 5 }), droneLevel = bus(.05, padHighpass); padFilter.connect(droneLevel);
   const sweep = new OscillatorNode(ac, { frequency: .013 }), depth = new GainNode(ac, { gain: 300 });
   sweep.connect(depth); depth.connect(padFilter.frequency); sweep.start();
@@ -883,6 +889,7 @@ function initMusic() {
   const sheen = new GainNode(ac, { gain: 0 }); sheen.connect(padFilter);
   const drone = oscillators('sawtooth', [ROOT + 12, ROOT + 24], padFilter, [-9, 9]).map(o => (droneWow.connect(o.detune), o));
   const ring = new GainNode(ac, { gain: 0 }), carrier = new OscillatorNode(ac, { frequency: 293 }); carrier.connect(ring.gain); carrier.start(); ring.connect(sheen);
+  const strain = new GainNode(ac, { gain: 0 }); ring.connect(strain); strain.connect(padFilter);
   const ringDrift = new GainNode(ac, { gain: 9 }); sweep.connect(ringDrift); ringDrift.connect(carrier.frequency);
   const sheenTop = oscillators('sawtooth', [ROOT + 36], ring, [-5, 5]);
   const pads = new GainNode(ac, { gain: 0 }), padsFilter = new BiquadFilterNode(ac, { frequency: 1600, Q: 3 });
@@ -927,13 +934,13 @@ function initMusic() {
   send(1, parts.stab); send(.6, parts.clang); send(.2, parts.clap);
   // One long dark hall for the melodic parts only, inside the tone sweep; the echo dissolves into it. No drums go in.
   const hall = new ConvolverNode(ac, { buffer: noiseBuffer(ac, coarse ? 2.5 : 3.5, coarse ? 1 : 2, x => (1 - x) ** 3) });
-  hall.connect(filter(ac, filter(ac, bus(.5, lowpass), { type: 'highpass', f: 350 }), { f: 2800 }));
+  const hallLevel = bus(.5, lowpass); hall.connect(filter(ac, filter(ac, hallLevel, { type: 'highpass', f: 350 }), { f: 2800 }));
   const toHall = (level, source) => source.connect(bus(level, hall));
   toHall(.5, stabTone); toHall(.35, acidOut); toHall(.4, parts.clang); toHall(.3, echo); toHall(.7, parts.m1); send(.5, parts.m1);
   // Every stab rings a metal tube tuned to the track's root: whatever the chord, one metallic note lingers.
   const tube = new DelayNode(ac, { delayTime: 1 / hz(ROOT + 24), maxDelayTime: .05 }), tubeFb = new GainNode(ac, { gain: .96 });
   parts.stab.connect(tube); tube.connect(tubeFb); tubeFb.connect(tube); tube.connect(bus(.25, stabTone));
-  return { eyes, lowpass, thin, gain, kick, pump, echo, feedback, stabTone, sheen, droneLevel, acidClean, acidDirty, drone, sheenTop, carrier, airBand, pads, air, acidOsc, acidVca, acidFilters, acidOut, acidDub, bassEnv, bassFilter, bass, rumble, padsFilter, seqMetal, tube, ...parts,
+  return { eyes, lowpass, thin, moodFilter, calm, strain, hallLevel, gain, kick, pump, echo, feedback, stabTone, sheen, droneLevel, acidClean, acidDirty, drone, sheenTop, carrier, airBand, pads, air, acidOsc, acidVca, acidFilters, acidOut, acidDub, bassEnv, bassFilter, bass, rumble, padsFilter, seqMetal, tube, ...parts,
     choir: oscillators('sawtooth', [ROOT + 24, ROOT + 36], padsFilter, [-15, -6, 6, 15]).map(o => (choirWow.connect(o.detune), o)) };
 }
 
@@ -953,7 +960,7 @@ let step = 0, nextStep = 0, playing = 0;
 function schedule() {
   // A new level starts its track from the intro.
   if (level !== playing) { playing = level; step = 0; }
-  const sixteenth = 15 / track().bpm;
+  const sixteenth = 15 / (track().bpm - 2 * mood.night);
   if (nextStep < ac.currentTime) nextStep = ac.currentTime + .02;
   for (; nextStep < ac.currentTime + .12; nextStep += sixteenth, step++) playStep(step, nextStep + (step % 2) * sixteenth * track().swing, sixteenth);
 }
@@ -970,7 +977,7 @@ function playStep(i, t, sixteenth) {
     music.stabTone.frequency.exponentialRampToValueAtTime(section.stabTone, end);
     music.acidOsc.type = tr.voice;
     music.seqMetal.gain.setTargetAtTime(tr.metal ?? .3, t, 1); music.tube.delayTime.setTargetAtTime(1 / hz(tr.root + 24), t, .5);
-    music.acidOut.gain.setTargetAtTime(.1 * section.acidMix * mixOf('seq'), t, 1);
+    music.acidOut.gain.setTargetAtTime(.1 * section.acidMix * mixOf('seq') * (.5 + .5 * hits / HITS_PER_LEVEL), t, 1);
     music.acidClean.gain.setTargetAtTime(tr.drive < 2 ? 1 : 0, t, .5); music.acidDirty.gain.setTargetAtTime(tr.drive < 2 ? 0 : tr.drive / 4, t, .5);
     music.feedback.gain.setTargetAtTime(Math.min(section.echoFb * mixOf('echo'), .5), t, 1);
     music.acidFilters[1].Q.setTargetAtTime(section.q * tr.q, t, 16 * sixteenth);
@@ -1033,7 +1040,7 @@ function playStep(i, t, sixteenth) {
   // The stab rhythm is the track's; it rings in the dub delay.
   // The floor keeps a track's stab once the music has started, not in the drums-only intro and outro.
   const floor = section.sub > .05 || section.stab > .05 ? tr.stabFloor ?? 0 : 0, stab = Math.max(section.stab, floor) * mixOf('stab');
-  if (stab > .05 && tr.stabSteps.includes(bar) && barIndex % tr.stabEvery === 0) trigger(bank[tr.stab], music.stab, t, stab, rate);
+  if (stab > .05 && tr.stabSteps.includes(bar) && barIndex % tr.stabEvery === 0) trigger(bank[tr.stab], music.stab, t, stab * (.6 + .4 * hits / HITS_PER_LEVEL), rate);
   // A sparse M1 piano chord on an off-beat every four bars, left to ring in the hall and the echo.
   const piano = section.stab * (tr.m1Mix ?? 1);
   if (piano > .05 && barIndex % 4 === 1 && bar === 2) trigger(bank.m1Piano, music.m1, t, piano, rate);
@@ -1637,6 +1644,7 @@ function shoot(obj) {
     }
     sfx.miss(pos); missCube = cubes[target]; missGlow = 1;
   }
+  if (!hit) mood.tension = 1;
   status = hit ? 'Touché' : 'Raté'; refresh(); toast(!hit); navigator.vibrate?.(hit ? [12, 40, 25] : 90);
   pickTarget();
 }
@@ -1819,6 +1827,17 @@ renderer.setAnimationLoop(ms => {
     if (music) {
       music.gain.gain.setTargetAtTime(musicOn ? closed ? settings().music : .6 : 0, ac.currentTime, .15);
       music.eyes.frequency.setTargetAtTime(closed ? 280 : 11500, ac.currentTime, closed ? .06 : .35);
+      // Turning fast tightens the music around the beat; stillness and long listening open space; a miss strains it with metal.
+      const turn = q.angleTo(lastLook) / Math.max(dt, 1e-3); lastLook.copy(q);
+      mood.agitation += (Math.min(turn / 2.5, 1) - mood.agitation) * Math.min(dt * (turn / 2.5 > mood.agitation ? 6 : .7), 1);
+      mood.depth = closed ? Math.min(mood.depth + dt / 8, 1) : Math.max(mood.depth - dt / 2, 0);
+      mood.tension = Math.max(mood.tension - dt / 6, 0);
+      const now = new Date(), hour = now.getHours() + now.getMinutes() / 60;
+      mood.night = (Math.cos(hour / 24 * Math.PI * 2) + 1) / 2;
+      music.moodFilter.frequency.setTargetAtTime(18000 * (1 - .4 * mood.night) * (1 / 18) ** (.75 * mood.agitation), ac.currentTime, .15);
+      music.calm.gain.setTargetAtTime((1 - .6 * mood.agitation) * (1 - .35 * mood.depth), ac.currentTime, .3);
+      music.hallLevel.gain.setTargetAtTime(.5 + .4 * mood.depth + .2 * mood.night, ac.currentTime, .5);
+      music.strain.gain.setTargetAtTime(.6 * mood.tension, ac.currentTime, .2);
       music.kick.gain.setTargetAtTime(musicOn && !closed ? .7 : 0, ac.currentTime, .05);
     }
     const l = ac.listener;
