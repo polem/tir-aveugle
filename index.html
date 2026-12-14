@@ -861,23 +861,23 @@ const TRACKS = [
   { name: 'Dub', m1Mix: .6, metal: 0, padLine: [0, -2, 0, -5, 0, -2, 1, 0], padVoicing: [7, 7, 5, 10], bpm: 119, swing: .16, root: 31, kick: 'dubKick', hat: 'hat', kicks: FOUR, hats: HOUSE_HATS,
    
     seq: [0], voice: 'sine', env: 600, q: .3, drive: 1, ring: 211, air: 1175, stab: 'dubChord', stabSteps: [2, 10], stabEvery: 1, stabFloor: .5,
-    mix: { seq: 0, pads: 0, drone: .8, echo: 1.5, clang: 0, ride: .6, air: .3, hats: .6, open: .5, clap: .7, snare: .8, rumble: 1.2 } },
+    mix: { ost: 0, braam: .5, seq: 0, pads: 0, drone: .8, echo: 1.5, clang: 0, ride: .6, air: .3, hats: .6, open: .5, clap: .7, snare: .8, rumble: 1.2 } },
   { name: 'Acid', m1Mix: 0, tail: .015, metal: .15, padLine: [0, 1, 0, -2], padVoicing: [0, 0, 6, 0], bpm: 121, swing: .14, root: 29, kick: 'kick', hat: 'hat', kicks: FOUR, hats: HOUSE_HATS, pulse: 1,
     seq: [0, null, 0, 12, null, 0, 1, null, 0, 0, null, 13, 0, null, 12, 0], voice: 'sawtooth', env: 3000, q: 1.1, drive: 3, ring: 367, air: 880,
-    stab: 'stab', stabSteps: [3], stabEvery: 4, mix: { seq: 1.6, pads: 0, drone: .3, sheen: 0, stab: 0, clang: .3, echo: .5, clap: 1.2, open: 1.2 } },
+    stab: 'stab', stabSteps: [3], stabEvery: 4, mix: { ost: .5, braam: .5, seq: 1.6, pads: 0, drone: .3, sheen: 0, stab: 0, clang: .3, echo: .5, clap: 1.2, open: 1.2 } },
   { name: 'Ambient', m1Mix: 1.2, tail: .3, metal: .45, echoSteps: 6, padLine: [0, -2, 0, 1, 0, -5, -2, 0], padVoicing: [7, 7, 5, 6], bpm: 118, swing: .14, root: 35, kick: 'boom', hat: 'hat', kicks: FOUR, hats: HOUSE_HATS,
     seq: [0, null, 7, null, 1, null], pulse: 6, voice: 'triangle', env: 500, q: .2, drive: 1,
     ring: 523, air: 1976, stab: 'bell', stabSteps: [0, 7], stabEvery: 2, stabFloor: .6,
-    mix: { kick: .45, snare: .3, clap: .3, hats: .4, open: .3, ride: .5, seq: .8, pads: 1.8, drone: 1.2, air: 1.6, echo: 1.6, clang: 0, rumble: .4, sub: .5 } },
+    mix: { ost: .6, kick: .45, snare: .3, clap: .3, hats: .4, open: .3, ride: .5, seq: .8, pads: 1.8, drone: 1.2, air: 1.6, echo: 1.6, clang: 0, rumble: .4, sub: .5 } },
   { name: 'Electro', m1Mix: 0, tail: .03, metal: .3, padLine: [0, 0, 3, -2, 0, 0, 1, -2], padVoicing: [0, 7, 0, 5], bpm: 122, swing: .14, root: 34, kick: 'boom', hat: 'hat', kicks: FOUR, hats: HOUSE_HATS,
     seq: [0, 0, 12, 0, null, 3, 0, 1], pulse: 2, voice: 'sawtooth', env: 2200, q: .8, drive: 2.5,
-    ring: 177, air: 1047, stab: 'blip', stabSteps: [7, 15], stabEvery: 2, mix: { pads: 0, drone: .4, sheen: 1.2, seq: 1.3, clap: 1.3, snare: 1.2, open: .4, ride: .6, air: 1.5, clang: .5, rumble: .5 } },
+    ring: 177, air: 1047, stab: 'blip', stabSteps: [7, 15], stabEvery: 2, mix: { ost: .8, braam: .5, pads: 0, drone: .4, sheen: 1.2, seq: 1.3, clap: 1.3, snare: 1.2, open: .4, ride: .6, air: 1.5, clang: .5, rumble: .5 } },
   { name: 'Minimal', m1Mix: 0, tail: .05, metal: .2, echoSteps: 5, padLine: [0, 0, 0, 1, 0, 0, -2, 0], padVoicing: [0, 0, 5, 0], bpm: 122, swing: .16, root: 32, kick: 'kick', hat: 'hat', kicks: FOUR, hats: HOUSE_HATS,
     seq: [0, 1, 0, 12, 1], voice: 'square', env: 900, q: .4, drive: 1.2, ring: 443, air: 1568, stab: 'blip', stabSteps: [3, 6, 11], stabEvery: 1, stabFloor: .5,
-    mix: { pads: 0, drone: .3, sheen: 0, air: 0, echo: .5, clang: 0, seq: 1.2, stab: 1.2, hats: 1.2 } },
+    mix: { ost: 0, braam: 0, pads: 0, drone: .3, sheen: 0, air: 0, echo: .5, clang: 0, seq: 1.2, stab: 1.2, hats: 1.2 } },
   { name: 'Industriel', m1Mix: 0, tail: .04, metal: .9, echoSteps: 4, padLine: [0, 1, 0, -6, 0, 1, -2, -1], padVoicing: [6, 0, 6, 1], bpm: 122, swing: .1, root: 33, kick: 'iron', hat: 'hat', kicks: FOUR, hats: HOUSE_HATS, pulse: 3,
     seq: [0, 12, 1, 12, 0, 13], voice: 'sawtooth', env: 2000, q: .8, drive: 4, ring: 619, air: 2093, stab: 'stab', stabSteps: [3], stabEvery: 2,
-    clangSteps: [7, 13], mix: { pads: .2, drone: 1.2, sheen: 1.8, clang: 2, stab: .6, seq: 1.2, rumble: .25, air: .6, open: .5 } },
+    clangSteps: [7, 13], mix: { braam: 1.2, pads: .2, drone: 1.2, sheen: 1.8, clang: 2, stab: .6, seq: 1.2, rumble: .25, air: .6, open: .5 } },
 ];
 // Adaptive layer, after Endel: the track reacts to the player rather than only to the clock.
 // agitation: how fast the head turns; depth: how long the eyes have been closed; tension: after a miss; night: the local hour.
@@ -987,12 +987,17 @@ function initMusic() {
   bassEnv.connect(lowpass); bassFilter.connect(bassEnv);
   const edge = new GainNode(ac, { gain: .4 }); edge.connect(bassFilter);
   const bass = [...oscillators('sine', [ROOT], bassFilter, [0]), ...oscillators('sawtooth', [ROOT], edge, [0])];
+  // Cinematic ostinato (strings meet analog synth): detuned saws and a square an octave down, plucked by a filter envelope.
+  const ostEnv = new GainNode(ac, { gain: 0 }), ostFilter = new BiquadFilterNode(ac, { frequency: 700, Q: 2 }), ostLevel = new GainNode(ac, { gain: 0 });
+  ostFilter.connect(ostEnv); ostEnv.connect(ostLevel); ostLevel.connect(lowpass);
+  const ost = [...oscillators('sawtooth', [ROOT + 24], ostFilter, [-8, 8]), ...oscillators('square', [ROOT + 12], ostFilter, [0])];
   // Rumble: the kick through a dark mono reverb, breathing with the pump.
   const rumble = new GainNode(ac, { gain: .7 }), room = new ConvolverNode(ac, { buffer: noiseBuffer(ac, 1.4, 1, x => Math.pow(1 - x, 2)) });
   rumble.connect(room); room.connect(filter(ac, filter(ac, shaper(ac, pump, 3), { type: 'highpass', f: 70 }), { f: 140, q: .8 }));
   // Drum tops skip the tone sweep: dry DJ-tool drums, the sweeps belong to the music. The stab gets its own opening filter.
   const stabTone = new BiquadFilterNode(ac, { frequency: 400, Q: 1 }); stabTone.connect(drive);
   const parts = {
+    braam: bus(.12, lowpass),
     hats: bus(.11, thin, -.25), open: bus(.1, thin, .2), clap: bus(.2, drive), snare: bus(.13, drive, .05), crash: bus(.09, thin, -.3),
     ride: bus(.07, thin, .3), m1: bus(.1, lowpass, .2), stab: bus(.09, stabTone, -.15), clang: bus(.07, lowpass, .35),
   };
@@ -1002,10 +1007,11 @@ function initMusic() {
   const hallLevel = bus(.5, lowpass); hall.connect(filter(ac, filter(ac, hallLevel, { type: 'highpass', f: 350 }), { f: 2800 }));
   const toHall = (level, source) => source.connect(bus(level, hall));
   toHall(.5, stabTone); toHall(.35, acidOut); toHall(.4, parts.clang); toHall(.3, echo); toHall(.7, parts.m1); send(.5, parts.m1);
+  toHall(.25, ostLevel); toHall(.9, parts.braam);
   // Every stab rings a metal tube tuned to the track's root: whatever the chord, one metallic note lingers.
   const tube = new DelayNode(ac, { delayTime: 1 / hz(ROOT + 24), maxDelayTime: .05 }), tubeFb = new GainNode(ac, { gain: .96 });
   parts.stab.connect(tube); tube.connect(tubeFb); tubeFb.connect(tube); tube.connect(bus(.25, stabTone));
-  return { eyes, lowpass, thin, moodFilter, calm, strain, hallLevel, gain, kick, pump, echo, feedback, stabTone, sheen, droneLevel, acidClean, acidDirty, drone, sheenTop, carrier, airBand, pads, air, acidOsc, acidVca, acidFilters, acidOut, acidDub, bassEnv, bassFilter, bass, rumble, padsFilter, seqMetal, tube, ...parts,
+  return { eyes, lowpass, thin, moodFilter, calm, strain, hallLevel, gain, kick, pump, echo, feedback, stabTone, sheen, droneLevel, acidClean, acidDirty, drone, sheenTop, carrier, airBand, pads, air, acidOsc, acidVca, acidFilters, acidOut, acidDub, bassEnv, bassFilter, bass, rumble, padsFilter, seqMetal, tube, ost, ostEnv, ostFilter, ostLevel, ...parts,
     choir: oscillators('sawtooth', [ROOT + 24, ROOT + 36], padsFilter, [-15, -6, 6, 15]).map(o => (choirWow.connect(o.detune), o)) };
 }
 
@@ -1090,6 +1096,18 @@ function playStep(i, t, sixteenth) {
     const n = tr.seq[(i / pulse) % tr.seq.length];
     if (n !== null) sequenceStep(n, t, sixteenth, section.decay, pulse);
   }
+  // Ostinato on the eighths, rising in with the stab; the flat sixth gives it menace. It follows the choir's phrase note.
+  const ostinato = section.stab * mixOf('ost');
+  if (bar === 0) music.ostLevel.gain.setTargetAtTime(.07 * ostinato, t, 2);
+  if (ostinato > .05 && bar % 2 === 0) {
+    const n = [0, 0, 12, 0, 0, 8, 0, 7][bar >> 1] + tr.padLine[Math.floor(barIndex / 4) % tr.padLine.length];
+    music.ost.forEach((o, k) => o.frequency.setValueAtTime(hz(tr.root + (k < 2 ? 24 : 12) + n), t));
+    const g = music.ostEnv.gain, f = music.ostFilter.detune;
+    g.cancelScheduledValues(t); g.setTargetAtTime(1, t, .004); g.setTargetAtTime(0, t + sixteenth * 1.4, .05);
+    f.cancelScheduledValues(t); f.setTargetAtTime(2400, t, .003); f.setTargetAtTime(0, t + .01, .09);
+  }
+  // A brass swell (braam) opens the chords, the full groove, the breakdown and the peak.
+  if (bar === 0 && section !== previous && (section.stab > .05 || section.dubAcid) && mixOf('braam')) trigger(bank.braam, music.braam, t, mixOf('braam'), rate);
   const bassLine = BASS[barIndex % BASS.length], sub = section.sub * mixOf('sub');
   if (sub > .05 && bar in bassLine) {
     const [n, length, velocity] = bassLine[bar], g = music.bassEnv.gain, cutoff = music.bassFilter.frequency;
@@ -1239,6 +1257,12 @@ const SOUNDS = {
   },
   crushHat(ctx, o) { hiss(ctx, crush(ctx, o, 4), { type: 'highpass', f: 6000, peak: .7, decay: .05 }); },
   // M1-style piano, unsettling: A, E and B flat at once (a fifth with a flat ninth), sampled grit, hammer noise.
+  // Cinematic brass swell: detuned saws on the root, fifth and octave under a lowpass that opens slowly, over a sub.
+  braam(ctx, o) {
+    const d = shaper(ctx, filter(ctx, o, { f: 180, to: 2600, glide: 1.4, q: 1.5 }), 1.6);
+    [12, 19, 24].forEach(n => [-12, 0, 12].forEach(detune => osc(ctx, d, { type: 'sawtooth', f: hz(ROOT + n), detune, peak: .14, attack: .45, decay: 2.4 })));
+    osc(ctx, o, { f: hz(ROOT), peak: .4, attack: .3, decay: 2.2 });
+  },
   m1Piano(ctx, o) {
     const d = crush(ctx, filter(ctx, o, { f: 5000 }), 10);
     [24, 31, 37].forEach(n => [[1, .32, 1.4], [2, .16, .7], [3, .1, .35], [4.02, .06, .18]].forEach(([h, peak, decay]) => osc(ctx, d, { f: hz(ROOT + n) * h, peak, attack: .002, decay })));
@@ -1386,9 +1410,9 @@ const bankReady = (async () => {
     Promise.all([0, 1, 2, 3, 4].map(s => render(1, 2, reward(s)))),
   ]);
   [bank.kick] = await variants(1, .9, 1, SOUNDS.kick); [bank.hat] = await variants(1, .2, 1, SOUNDS.hat); [bank.ride] = await variants(1, .8, 1, SOUNDS.ride); [bank.crash] = await variants(1, 2, 1, SOUNDS.crash); [bank.openHat] = await variants(1, .3, 1, SOUNDS.openHat); [bank.clap] = await variants(1, .3, 1, SOUNDS.clap); [bank.stab] = await variants(1, .5, 1, SOUNDS.stab); [bank.clang] = await variants(1, .6, 1, SOUNDS.clang);
-  [[bank.tick], [bank.dubKick], [bank.shaker], [bank.dubChord], [bank.boom], [bank.iron], [bank.crushHat], [bank.bell], [bank.blip], [bank.snare], [bank.m1Piano]] = await Promise.all([
+  [[bank.tick], [bank.dubKick], [bank.shaker], [bank.dubChord], [bank.boom], [bank.iron], [bank.crushHat], [bank.bell], [bank.blip], [bank.snare], [bank.m1Piano], [bank.braam]] = await Promise.all([
     variants(1, .1, 1, SOUNDS.tick), variants(1, .7, 1, SOUNDS.dubKick), variants(1, .15, 1, SOUNDS.shaker), variants(1, .9, 1, SOUNDS.dubChord), variants(1, 1.2, 1, SOUNDS.boom),
-    variants(1, .5, 1, SOUNDS.iron), variants(1, .1, 1, SOUNDS.crushHat), variants(1, 1.6, 1, SOUNDS.bell), variants(1, .2, 1, SOUNDS.blip), variants(1, .3, 1, SOUNDS.snare), variants(1, 2, 1, SOUNDS.m1Piano),
+    variants(1, .5, 1, SOUNDS.iron), variants(1, .1, 1, SOUNDS.crushHat), variants(1, 1.6, 1, SOUNDS.bell), variants(1, .2, 1, SOUNDS.blip), variants(1, .3, 1, SOUNDS.snare), variants(1, 2, 1, SOUNDS.m1Piano), variants(1, 3.2, 1, SOUNDS.braam),
   ]);
   bank.ambience = seamless(await render(AMBIENCE_LOOP + 2, 2, suitAmbience), AMBIENCE_LOOP, 2);
   document.body.classList.add('ready'); $('pick').textContent = 'Choisissez un niveau';
