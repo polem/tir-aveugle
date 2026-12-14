@@ -518,27 +518,28 @@ const FOUR = [0, 4, 8, 12], STRAIGHT_HATS = [0, .28, .6, .28, 0, .28, .6, .28, 0
 // seq: mono-synth cell (null rests, octave notes accented), one note every `pulse` sixteenths unless the track sets it.
 // voice: mono-synth waveform, env: filter envelope depth (cents), q: resonance scale, drive. ring/air: drone colour (Hz).
 // stabSteps/stabEvery: stab rhythm. mix: per-part level scale (1 when absent). stabFloor keeps the stab in sparse sections.
+// padLine: the choir's note per four-bar phrase (semitones, dark intervals only); padVoicing: its upper voice's interval per phrase.
 const TRACKS = [
-  { name: 'Detroit', bpm: 118, swing: .08, root: 33, kick: 'kick', hat: 'hat', kicks: FOUR, hats: STRAIGHT_HATS,
+  { name: 'Detroit', padLine: [0, 0, -2, -4, 0, 1, -2, 0], padVoicing: [0, 5, 0, 7], bpm: 118, swing: .08, root: 33, kick: 'kick', hat: 'hat', kicks: FOUR, hats: STRAIGHT_HATS,
     seq: [0, 0, 12, 0, 1], voice: 'square', env: 1400, q: .6, drive: 1.5, ring: 293, air: 1318, stab: 'stab', stabSteps: [3], stabEvery: 2, tom: true },
-  { name: 'Dub', bpm: 119, swing: .12, root: 31, kick: 'dubKick', hat: 'shaker', kicks: FOUR,
+  { name: 'Dub', padLine: [0, -2, 0, -5, 0, -2, 1, 0], padVoicing: [7, 7, 5, 10], bpm: 119, swing: .12, root: 31, kick: 'dubKick', hat: 'shaker', kicks: FOUR,
     hats: [0, .15, .5, .2, 0, .15, .5, .2, 0, .15, .5, .2, 0, .15, .5, .3],
     seq: [0], voice: 'sine', env: 600, q: .3, drive: 1, ring: 211, air: 1175, stab: 'dubChord', stabSteps: [2, 10], stabEvery: 1, stabFloor: .5,
     mix: { seq: 0, echo: 1.5, clap: .3, snare: .5, open: .5, clang: 0, ride: .4, drone: .7, pads: .6, sheen: .4, rumble: 1.2 } },
-  { name: 'Acid', bpm: 121, swing: .06, root: 29, kick: 'kick', hat: 'hat', kicks: FOUR, hats: STRAIGHT_HATS, pulse: 1,
+  { name: 'Acid', padLine: [0, 1, 0, -2], padVoicing: [0, 0, 6, 0], bpm: 121, swing: .06, root: 29, kick: 'kick', hat: 'hat', kicks: FOUR, hats: STRAIGHT_HATS, pulse: 1,
     seq: [0, null, 0, 12, null, 0, 1, null, 0, 0, null, 13, 0, null, 12, 0], voice: 'sawtooth', env: 3000, q: 1.1, drive: 3, ring: 367, air: 880,
     stab: 'stab', stabSteps: [3], stabEvery: 4, mix: { seq: 1.3, pads: .5, drone: .6, sheen: .3, clap: 1.2, open: 1.2 } },
-  { name: 'Ambient', bpm: 118, swing: 0, root: 35, kick: 'boom', hat: 'tick', kicks: [0, 8],
+  { name: 'Ambient', padLine: [0, -4, -2, 0, 5, 3, -2, -4], padVoicing: [7, 5, 7, 10], bpm: 118, swing: 0, root: 35, kick: 'boom', hat: 'tick', kicks: [0, 8],
     hats: [0, 0, .3, 0, 0, 0, .25, 0, 0, 0, .3, 0, 0, 0, .25, .15], seq: [0, 7, 12, 7, 0, 10], pulse: 6, voice: 'triangle', env: 500, q: .2, drive: 1,
     ring: 523, air: 1976, stab: 'bell', stabSteps: [0, 7], stabEvery: 2, stabFloor: .6,
     mix: { seq: .7, echo: 1.6, clap: .3, snare: .4, open: .3, clang: 0, ride: 0, pads: 1.5, drone: 1.2, air: 1.4, rumble: .4, sub: .6 } },
-  { name: 'Electro', bpm: 122, swing: 0, root: 34, kick: 'boom', hat: 'tick', kicks: [0, 6, 10],
+  { name: 'Electro', padLine: [0, 0, 3, -2, 0, 0, 1, -2], padVoicing: [0, 7, 0, 5], bpm: 122, swing: 0, root: 34, kick: 'boom', hat: 'tick', kicks: [0, 6, 10],
     hats: [.4, .2, .5, .2, .4, .2, .5, .2, .4, .2, .5, .2, .4, .2, .5, .3], seq: [0, 0, 12, 0, null, 3, 0, 1], pulse: 2, voice: 'sawtooth', env: 2200, q: .8, drive: 2.5,
     ring: 177, air: 1047, stab: 'blip', stabSteps: [7, 15], stabEvery: 2, mix: { clap: 1.3, snare: 1.2, open: 0, ride: 0, clang: .5, pads: .5, rumble: .5 } },
-  { name: 'Minimal', bpm: 122, swing: .1, root: 32, kick: 'kick', hat: 'hat', kicks: FOUR, hats: STRAIGHT_HATS,
+  { name: 'Minimal', padLine: [0, 0, 0, 1, 0, 0, -2, 0], padVoicing: [0, 0, 5, 0], bpm: 122, swing: .1, root: 32, kick: 'kick', hat: 'hat', kicks: FOUR, hats: STRAIGHT_HATS,
     seq: [0, 1, 0, 12, 1], voice: 'square', env: 900, q: .4, drive: 1.2, ring: 443, air: 1568, stab: 'blip', stabSteps: [3, 6, 11], stabEvery: 1, stabFloor: .5,
     mix: { pads: .3, drone: .5, sheen: .2, air: .4, clap: .6, echo: .6, clang: .3 } },
-  { name: 'Industriel', bpm: 122, swing: 0, root: 33, kick: 'iron', hat: 'crushHat', kicks: FOUR, hats: STRAIGHT_HATS, pulse: 3,
+  { name: 'Industriel', padLine: [0, 1, 0, -6, 0, 1, -2, -1], padVoicing: [6, 0, 6, 1], bpm: 122, swing: 0, root: 33, kick: 'iron', hat: 'crushHat', kicks: FOUR, hats: STRAIGHT_HATS, pulse: 3,
     seq: [0, 12, 1, 12, 0, 13], voice: 'sawtooth', env: 2000, q: .8, drive: 4, ring: 619, air: 2093, stab: 'stab', stabSteps: [3], stabEvery: 2, tom: true,
     clangSteps: [7, 13], mix: { clang: 1.8, rumble: 1.4, sheen: 1.5, open: .6 } },
 ];
@@ -649,7 +650,7 @@ function initMusic() {
     ride: bus(.05, thin, .3), stab: bus(.11, stabTone, -.15), clang: bus(.07, lowpass, .35),
   };
   send(1, parts.stab); send(.6, parts.clang); send(.2, parts.clap);
-  return { eyes, lowpass, thin, gain, kick, pump, echo, feedback, stabTone, sheen, droneLevel, acidClean, acidDirty, drone, sheenTop, carrier, airBand, pads, air, acidOsc, acidVca, acidFilters, acidOut, acidDub, bassEnv, bassFilter, bass, rumble, ...parts,
+  return { eyes, lowpass, thin, gain, kick, pump, echo, feedback, stabTone, sheen, droneLevel, acidClean, acidDirty, drone, sheenTop, carrier, airBand, pads, air, acidOsc, acidVca, acidFilters, acidOut, acidDub, bassEnv, bassFilter, bass, rumble, padsFilter, ...parts,
     choir: oscillators('sawtooth', [ROOT + 24, ROOT + 36], padsFilter, [-15, -6, 6, 15]).map(o => (choirWow.connect(o.detune), o)) };
 }
 
@@ -694,7 +695,14 @@ function playStep(i, t, sixteenth) {
     music.pads.gain.setTargetAtTime(section.pads * .025 * mixOf('pads'), t, 1.5);
     music.droneLevel.gain.setTargetAtTime(.034 * mixOf('drone'), t, 2);
     music.rumble.gain.setTargetAtTime(.7 * mixOf('rumble'), t, 1);
-    music.choir.forEach((o, k) => o.frequency.setTargetAtTime(hz(tr.root + 24 + 12 * (k >> 2) + section.padNote), t, .4));
+    // The choir moves one note per four-bar phrase and re-voices its top; each phrase opens its filter to a new height.
+    const phrase = Math.floor(barIndex / 4), note = tr.padLine[phrase % tr.padLine.length] + section.padNote;
+    const top = tr.padVoicing[phrase % tr.padVoicing.length];
+    music.choir.forEach((o, k) => o.frequency.setTargetAtTime(hz(tr.root + 24 + 12 * (k >> 2) + note + (k >> 2 ? top : 0)), t, .6));
+    if (barIndex % 4 === 0) {
+      music.padsFilter.frequency.cancelScheduledValues(t);
+      music.padsFilter.frequency.setTargetAtTime(700, t, .3); music.padsFilter.frequency.setTargetAtTime([1300, 2200, 1000, 1800][phrase % 4], t + .6, 16 * sixteenth);
+    }
     music.drone.forEach((o, k) => o.frequency.setTargetAtTime(hz(tr.root + 12 + 12 * (k >> 1)), t, 1.5));
     music.sheenTop.forEach(o => o.frequency.setTargetAtTime(hz(tr.root + 36), t, 1.5));
     music.carrier.frequency.setTargetAtTime(tr.ring, t, 2); music.airBand.frequency.setTargetAtTime(tr.air, t, 2);
