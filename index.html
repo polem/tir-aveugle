@@ -10,7 +10,7 @@
 :root{--ink:#000;--amber:#ffb547;--bone:#efe6d3;--sound:#9fe3ff;--miss:#ff6b5e;--rule:rgba(239,230,211,.18)}
 *{box-sizing:border-box}
 body{margin:0;background:var(--ink);color:var(--bone);font:17px/1.5 "Bricolage Grotesque",system-ui,sans-serif;overflow:hidden}
-canvas{display:block}
+canvas{display:block;touch-action:none}
 button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 :focus-visible{outline:2px solid var(--sound);outline-offset:3px}
 #menu,#hud,#end{display:none;position:fixed;inset:0}
@@ -62,6 +62,9 @@ kbd{font:inherit;padding:.1em .55em;border:1px solid;border-radius:4px}
 #quit,#music{position:absolute;right:28px;bottom:20px;pointer-events:auto;opacity:.6;text-decoration:underline}
 #music{right:auto;left:28px}
 .shut{display:none;font-size:1.2rem;font-weight:700}
+#eyes{display:none;position:absolute;left:50%;bottom:70px;transform:translateX(-50%);pointer-events:auto;padding:1.1em 1.8em;border:1px solid var(--sound);border-radius:999px;background:rgba(0,0,0,.55);color:var(--sound);font-weight:700;user-select:none;-webkit-user-select:none;touch-action:none}
+@media (pointer:coarse){#eyes{display:block}#state .open,.switch .keys{display:none}}
+.listening #eyes{background:rgba(159,227,255,.2)}
 .listening .open{display:none}
 .listening .shut{display:inline}
 .listening #hud{color:var(--sound);box-shadow:inset 0 0 140px rgba(159,227,255,.14)}
@@ -92,6 +95,7 @@ td:last-child{width:5em;font-size:.82rem;color:var(--amber)}
 <dl>
 <dt>Ordinateur</dt><dd>souris pour viser, clic pour tirer, Espace maintenu pour fermer les yeux</dd>
 <dt>Quest</dt><dd>gâchette pour tirer, bouton de prise maintenu pour fermer les yeux</dd>
+<dt>Mobile</dt><dd>glisser pour viser, toucher pour tirer, bouton maintenu pour fermer les yeux</dd>
 </dl>
 </div>
 <div>
@@ -101,12 +105,13 @@ td:last-child{width:5em;font-size:.82rem;color:var(--amber)}
 </main>
 <div id="hud">
 <header>
-<div><span id="hudNo"></span><strong id="hudName"></strong><span class="switch"><button id="prev" aria-label="Niveau précédent">‹</button><button id="next" aria-label="Niveau suivant">›</button><kbd>←</kbd><kbd>→</kbd>changer de niveau</span></div>
+<div><span id="hudNo"></span><strong id="hudName"></strong><span class="switch"><button id="prev" aria-label="Niveau précédent">‹</button><button id="next" aria-label="Niveau suivant">›</button><span class="keys"><kbd>←</kbd><kbd>→</kbd>changer de niveau</span></span></div>
 <div id="dots"></div>
 <div class="tally"><span id="time"></span><span id="shots"></span></div>
 </header>
 <div id="toast"></div>
 <p id="state"><span class="open"><kbd>Espace</kbd> maintenu pour fermer les yeux</span><span class="shut">Yeux fermés, vous écoutez</span></p>
+<button id="eyes">Maintenir : yeux fermés</button>
 <button id="quit">Menu</button>
 <button id="music"></button>
 </div>
@@ -395,6 +400,8 @@ function spatial(position, refDistance = 1.5) {
 function setPannerPosition(p, v) { p.positionX.value = v.x; p.positionY.value = v.y; p.positionZ.value = v.z; }
 
 function initAudio() {
+  // iOS: play through the silent switch, like a media app.
+  if (navigator.audioSession) navigator.audioSession.type = 'playback';
   ac = new AudioContext();
   master = new DynamicsCompressorNode(ac, { threshold: -14, knee: 8, ratio: 4, attack: .003, release: .2 });
   master.connect(ac.destination);
@@ -916,7 +923,7 @@ function renderMenu() {
   }).join('');
 }
 
-function toMenu() { generation++; finished = true; results = []; bannerTime = 0; document.exitPointerLock(); renderMenu(); show('menu'); }
+function toMenu() { generation++; finished = true; results = []; bannerTime = 0; document.exitPointerLock?.(); renderMenu(); show('menu'); }
 
 function startLevel(i) {
   generation++; level = i; hits = shots = seconds = 0; levelStart = performance.now(); status = LEVELS[i].hint;
@@ -929,7 +936,7 @@ function finishLevel() {
   if (record) localStorage.setItem('tir-aveugle.best.' + level, JSON.stringify({ time, shots }));
   results.push({ time, shots, record });
   if (level + 1 < LEVELS.length) { sfx.levelUp(); startLevel(level + 1); return; }
-  finished = true; sfx.win(); document.exitPointerLock(); showResults();
+  finished = true; sfx.win(); document.exitPointerLock?.(); showResults();
   announce('Parcours terminé', 'Bravo', 'Gâchette pour rejouer');
 }
 
@@ -1138,21 +1145,29 @@ const hands = [0, 1].map(i => {
   return c;
 });
 const weapons = [view, ...hands.map(c => c.userData.weapon)];
-const dom = renderer.domElement; let dragged = 0, dragAim = false;
-dom.addEventListener('pointerdown', e => { dragged = 0; if (!document.pointerLockElement) dom.setPointerCapture(e.pointerId); });
+const dom = renderer.domElement; let dragged = 0, dragAim = false, lastX = 0, lastY = 0;
+dom.addEventListener('pointerdown', e => { dragged = 0; lastX = e.clientX; lastY = e.clientY; if (!document.pointerLockElement) dom.setPointerCapture(e.pointerId); });
 dom.addEventListener('pointermove', e => {
   if (renderer.xr.isPresenting || (document.pointerLockElement !== dom && !dom.hasPointerCapture(e.pointerId))) return;
-  dragged += Math.abs(e.movementX) + Math.abs(e.movementY);
-  cam.rotation.y -= e.movementX * .003; cam.rotation.x = clamp(cam.rotation.x - e.movementY * .003, -1.2, 1.2);
+  // Under pointer lock clientX is frozen, so use movementX; otherwise the client delta, which every touch browser reports.
+  const locked = document.pointerLockElement === dom, dx = locked ? e.movementX : e.clientX - lastX, dy = locked ? e.movementY : e.clientY - lastY;
+  lastX = e.clientX; lastY = e.clientY;
+  dragged += Math.abs(dx) + Math.abs(dy);
+  cam.rotation.y -= dx * .003; cam.rotation.x = clamp(cam.rotation.x - dy * .003, -1.2, 1.2);
 });
-dom.addEventListener('pointerup', () => {
+dom.addEventListener('pointerup', e => {
   if (renderer.xr.isPresenting || !ac) return;
-  // Without the pointer lock a click only grabs the mouse, unless the player aims by dragging (lock refused or unavailable).
+  // Without the pointer lock a click only grabs the mouse, unless the player aims by dragging (lock refused or unavailable, or touch).
   const locked = document.pointerLockElement === dom;
+  if (e.pointerType === 'touch') { if (dragged < 6) shoot(cam); return; }
   if (locked || (dragAim && dragged < 6)) shoot(cam);
   if (dragged >= 6) dragAim = !locked; else if (!locked && !dragAim) grabMouse();
 });
-function grabMouse() { const p = dom.requestPointerLock(); if (p && p.catch) p.catch(() => {}); }
+function grabMouse() { if (matchMedia('(pointer: coarse)').matches) return; dom.requestPointerLock?.()?.catch?.(() => {}); }
+const eyesButton = $('eyes'), holdEyes = held => e => { e.preventDefault(); eyesKey = held && !finished; };
+eyesButton.addEventListener('pointerdown', e => { holdEyes(true)(e); eyesButton.setPointerCapture(e.pointerId); });
+['pointerup', 'pointercancel', 'lostpointercapture'].forEach(type => eyesButton.addEventListener(type, holdEyes(false)));
+eyesButton.addEventListener('contextmenu', e => e.preventDefault());
 addEventListener('keydown', e => {
   if (e.code === 'Space' && !finished) { e.preventDefault(); eyesKey = true; }
   if (e.repeat) return;
