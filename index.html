@@ -421,112 +421,147 @@ function beatRate() {
   return y > 2 ? 1.35 : y < 1 ? .75 : 1;
 }
 
-// ---------- Music: industrial techno on a single note: a cold drone over a driven bassline, rumbling kick, metal hits.
-// Closing the eyes drowns it; only the beat stays clear, played from the target ----------
+// ---------- Music: 90s underground techno-house. 909 drums with swing, a 303 acid line, an M1-style quartal organ stab
+// through a dub delay, a single-note drone. Closing the eyes drowns it; only the beat stays clear, played from the target ----------
 const hz = m => 440 * 2 ** ((m - 69) / 12);
 const ROOT = 33;
-// Sixteenth step -> [semitones above the root, length in sixteenths]. Mechanical: off the kick, one octave jump, one half step.
-const BASS = { 2: [0, 2], 3: [0, 1], 6: [0, 2], 7: [12, 1], 10: [0, 2], 11: [0, 1], 14: [1, 2] };
-const METAL = [7, 13];
+// A phrygian acid line: root, octave, flat second and flat seventh only, so it never turns bright. null is a rest.
+const ACID_NOTE = [0, 0, null, 0, 12, 0, null, 1, 0, 0, null, 0, 12, null, -2, 1];
+const ACID_ACCENT = [0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0];
+const ACID_SLIDE = [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0];
+const ACID_FILL = [12, 13, 12, 1];
+// Sixteenth step -> length in sixteenths of the sine sub on the root.
+const SUB = { 2: 2, 3: 1, 6: 2, 10: 2, 11: 1 };
+const HAT_VELOCITY = [0, .3, .6, .25, 0, .35, .6, .3, 0, .3, .6, .25, 0, .4, .6, .45];
+const OPEN_HAT = [2, 6, 10, 14], CLAP = [4, 12], RIM = [3, 6, 10, 13], STAB = [3, 10];
+const SWING = .12;
 // The track loops through these sections; the target's own beat never stops, only the mix around it changes.
+// acid: base cutoff in Hz, q: resonance in dB, decay: filter envelope time. padNote: the choir glides A, G, F, A, a slow lament.
 const ARRANGEMENT = [
-  { bars: 8, kick: .75, bass: 1, hats: .5 },
-  { bars: 8, kick: 1, bass: 1, hats: 1, metal: 1, ride: 1, pads: .5 },
-  { bars: 4, hats: .25, pads: 1, riser: true },
-  { bars: 4, kick: .85, hats: 1, pads: 1, riser: true },
-  { bars: 8, kick: 1, bass: 1, hats: 1, metal: 1, ride: 1, pads: 1, air: 1 },
+  { bars: 8, kick: .75, sub: 1, hats: .5, rim: 1, sheen: 1, acid: 180, q: 10, decay: .08, padNote: 0 },
+  { bars: 8, kick: 1, sub: 1, hats: 1, open: 1, clap: 1, clang: 1, ride: 1, stab: 1, pads: .5, acid: 600, q: 15, decay: .1, padNote: 0 },
+  { bars: 4, hats: .25, rim: 1, sheen: 1, pads: 1, stab: 1, dubAcid: 1, acid: 250, q: 15, decay: .25, padNote: -2 },
+  { bars: 4, kick: .85, hats: 1, rim: 1, pads: 1, acid: 1800, q: 15, decay: .2, padNote: -4 },
+  { bars: 8, kick: 1, sub: 1, hats: 1, open: 1, clap: 1, clang: 1, ride: 1, stab: 1, pads: 1, air: 1, acid: 1400, q: 18, decay: .12, padNote: 0 },
 ].flatMap(section => Array(section.bars).fill(section));
-const HAT_ACCENT = [0, .3, .55, .3];
 
 function initMusic() {
-  const lowpass = new BiquadFilterNode(ac, { frequency: 16000, Q: 1.5 }), gain = new GainNode(ac, { gain: 0 }), kick = new GainNode(ac, { gain: 0 });
-  lowpass.connect(gain); out(gain, .3); kick.connect(master);
-  const pump = new GainNode(ac); pump.connect(lowpass);
-  // Drone: the root in octaves under a resonant filter that drifts very slowly, with a ring-modulated top for a machine sheen.
-  const padFilter = new BiquadFilterNode(ac, { frequency: 420, Q: 5 }), padGain = new GainNode(ac, { gain: .05 });
-  padFilter.connect(padGain); padGain.connect(pump);
-  const sweep = new OscillatorNode(ac, { frequency: .013 }), depth = new GainNode(ac, { gain: 300 });
-  sweep.connect(depth); depth.connect(padFilter.frequency); sweep.start();
+  const gain = new GainNode(ac, { gain: 0 }), kick = new GainNode(ac, { gain: 0 });
+  out(gain, .12); kick.connect(master);
+  const lowpass = new BiquadFilterNode(ac, { frequency: 11500, Q: 1.5 }); lowpass.connect(filter(ac, gain, { type: 'highpass', f: 30 }));
+  const drive = shaper(ac, lowpass, 1.8), pump = new GainNode(ac); pump.connect(lowpass);
+  const bus = (level, dest, x = 0) => { const g = new GainNode(ac, { gain: level }); g.connect(x ? pan(ac, dest, x) : dest); return g; };
+  // Dub delay: each repeat is thinner and dirtier. Only stab, clang, clap and the break's acid feed it, never the beat.
+  const echo = new DelayNode(ac, { delayTime: .37, maxDelayTime: 1 }), feedback = new GainNode(ac, { gain: .5 });
+  echo.connect(filter(ac, filter(ac, shaper(ac, feedback, 1.5), { f: 2200 }), { type: 'highpass', f: 400 })); feedback.connect(echo);
+  echo.connect(bus(.25, lowpass, .3));
+  const send = (level, source) => source.connect(bus(level, echo));
   const oscillators = (type, notes, dest, detunes) => notes.flatMap(m => detunes.map(detune => {
     const o = new OscillatorNode(ac, { type, frequency: hz(m), detune });
     o.connect(detunes.length > 1 ? pan(ac, dest, Math.sign(detune) * .6) : dest); o.start(); return o;
   }));
-  oscillators('sawtooth', [ROOT + 12, ROOT + 24], padFilter, [-9, 9]); oscillators('sawtooth', [ROOT + 36], ringMod(ac, padFilter, 293), [-5, 5]);
-  // Second drone, a detuned square choir on the same note, and a high whistling band of noise: both fade in with the sections.
+  // Drone on the root under a slowly drifting resonant filter; the ring-modulated top only in the sparse sections.
+  const padHighpass = filter(ac, pump, { type: 'highpass', f: 200 });
+  const padFilter = new BiquadFilterNode(ac, { frequency: 420, Q: 5 }); padFilter.connect(bus(.035, padHighpass));
+  const sweep = new OscillatorNode(ac, { frequency: .013 }), depth = new GainNode(ac, { gain: 300 });
+  sweep.connect(depth); depth.connect(padFilter.frequency); sweep.start();
+  const sheen = new GainNode(ac, { gain: 0 }); sheen.connect(padFilter);
+  oscillators('sawtooth', [ROOT + 12, ROOT + 24], padFilter, [-9, 9]); oscillators('sawtooth', [ROOT + 36], ringMod(ac, sheen, 293), [-5, 5]);
   const pads = new GainNode(ac, { gain: 0 }), padsFilter = new BiquadFilterNode(ac, { frequency: 1100, Q: 1 });
-  padsFilter.connect(pads); pads.connect(pump); depth.connect(padsFilter.frequency);
-  oscillators('square', [ROOT + 24, ROOT + 36], padsFilter, [-15, -6, 6, 15]);
+  padsFilter.connect(pads); pads.connect(padHighpass); depth.connect(padsFilter.frequency);
+  // A breathy choir note, a narrow band of noise on E6.
   const wash = new AudioBufferSourceNode(ac, { buffer: noiseBuffer(ac, 4, 2), loop: true }); wash.start();
-  const air = new GainNode(ac, { gain: 0 }), airFilter = new BiquadFilterNode(ac, { type: 'bandpass', frequency: 3200, Q: 9 });
-  wash.connect(airFilter); airFilter.connect(air); air.connect(lowpass);
-  const airSweep = new GainNode(ac, { gain: 1500 }); sweep.connect(airSweep); airSweep.connect(airFilter.frequency);
-  // Riser across the break: noise whose band climbs until the drop.
-  const riser = new GainNode(ac, { gain: 0 }), riserFilter = new BiquadFilterNode(ac, { type: 'bandpass', frequency: 300, Q: 3 });
-  wash.connect(riserFilter); riserFilter.connect(riser); riser.connect(lowpass);
-  // Bass: a sine sub under a driven saw whose resonant filter opens on each note.
-  const bassEnv = new GainNode(ac, { gain: 0 }), bassFilter = new BiquadFilterNode(ac, { frequency: 180, Q: 6 }), bassSaw = new GainNode(ac, { gain: .5 });
-  bassEnv.connect(pump); bassFilter.connect(bassEnv); bassSaw.connect(shaper(ac, bassFilter, 4));
-  // Rumble: the kick through a long dark reverb, ducked by the pump so it breathes between beats.
-  const rumble = new GainNode(ac, { gain: .9 }), room = new ConvolverNode(ac, { buffer: noiseBuffer(ac, 1.4, 2, x => Math.pow(1 - x, 2)) });
+  const air = new GainNode(ac, { gain: 0 }); wash.connect(filter(ac, air, { type: 'bandpass', f: 1318, q: 25 })); air.connect(lowpass);
+  // 303: saw into two cascaded lowpasses (24 dB), a VCA, then distortion after the filter so accents bite harder.
+  // The note envelope rides on the filters' detune, leaving their frequency to the arrangement.
+  const acidOut = new GainNode(ac, { gain: .14 }); acidOut.connect(drive);
+  const acidVca = new GainNode(ac, { gain: 0 }); acidVca.connect(shaper(ac, acidOut, 3));
+  const acidFilters = [0, 15].map(Q => new BiquadFilterNode(ac, { frequency: 180, Q }));
+  acidFilters[0].connect(acidFilters[1]); acidFilters[1].connect(acidVca);
+  const acidDub = new GainNode(ac, { gain: 0 }); acidOut.connect(acidDub); acidDub.connect(echo);
+  const acidOsc = oscillators('sawtooth', [ROOT + 12], acidFilters[0], [0])[0];
+  const subEnv = new GainNode(ac, { gain: 0 }); subEnv.connect(drive);
+  oscillators('sine', [ROOT], subEnv, [0]);
+  // Rumble: the kick through a dark mono reverb, breathing with the pump.
+  const rumble = new GainNode(ac, { gain: .5 }), room = new ConvolverNode(ac, { buffer: noiseBuffer(ac, 1.4, 1, x => Math.pow(1 - x, 2)) });
   rumble.connect(room); room.connect(filter(ac, shaper(ac, pump, 3), { f: 140, q: .8 }));
-  const metal = new GainNode(ac, { gain: .12 }); metal.connect(pan(ac, lowpass, .35));
-  const hats = new GainNode(ac, { gain: .09 }); hats.connect(pan(ac, lowpass, -.25));
-  const ride = new GainNode(ac, { gain: .07 }); ride.connect(pan(ac, lowpass, .3));
-  return {
-    lowpass, gain, kick, pump, hats, ride, bassEnv, bassFilter, rumble, metal, pads, air, riser, riserFilter,
-    bass: [...oscillators('sawtooth', [ROOT + 12], bassSaw, [0]), ...oscillators('sine', [ROOT], bassEnv, [0])],
+  const parts = {
+    hats: bus(.07, drive, -.25), open: bus(.06, drive, .2), clap: bus(.1, drive), rim: bus(.06, drive, .35),
+    ride: bus(.05, lowpass, .3), stab: bus(.08, drive, -.15), clang: bus(.07, lowpass, .35),
   };
-}
-
-function bassNote(f, t, length) {
-  music.bass[0].frequency.setValueAtTime(f * 2, t); music.bass[1].frequency.setValueAtTime(f, t);
-  const g = music.bassEnv.gain, cutoff = music.bassFilter.frequency;
-  g.setValueAtTime(0, t); g.linearRampToValueAtTime(.3, t + .006); g.setTargetAtTime(0, t + length * .8, .04);
-  cutoff.setValueAtTime(900, t); cutoff.setTargetAtTime(150, t, length * .3);
+  send(1, parts.stab); send(.6, parts.clang); send(.2, parts.clap);
+  return { lowpass, gain, kick, pump, echo, sheen, pads, air, acidOsc, acidVca, acidFilters, acidDub, subEnv, rumble, ...parts,
+    choir: oscillators('square', [ROOT + 24, ROOT + 36], padsFilter, [-15, -6, 6, 15]) };
 }
 
 function trigger(buffer, dest, t, gain = 1, playbackRate = 1) {
   const s = new AudioBufferSourceNode(ac, { buffer, playbackRate }), g = new GainNode(ac, { gain }); s.connect(g); g.connect(dest); s.start(t);
 }
 
+let acidSliding = false;
+function acidStep(note, accent, slideOut, t, sixteenth, decay) {
+  const slideIn = acidSliding; acidSliding = note !== null && slideOut;
+  if (note === null) return;
+  const f = hz(ROOT + 12 + note);
+  if (slideIn) music.acidOsc.frequency.setTargetAtTime(f, t, .018);
+  else {
+    music.acidOsc.frequency.setValueAtTime(f, t);
+    music.acidFilters.forEach(fl => { fl.detune.cancelScheduledValues(t); fl.detune.setValueAtTime(accent ? 3000 : 1800, t); fl.detune.setTargetAtTime(0, t, accent ? .045 : decay); });
+    music.acidVca.gain.setTargetAtTime(accent ? .26 : .16, t, .002);
+  }
+  if (!slideOut) music.acidVca.gain.setTargetAtTime(0, t + sixteenth * .55, .006);
+}
+
 // Lookahead scheduler: steps are sixteenth notes, queued a little ahead so timer jitter never reaches the beat.
 let step = 0, nextStep = 0;
 function schedule() {
-  const sixteenth = 15 / (130 + level);
+  const sixteenth = 15 / (118 + level * 4 / (LEVELS.length - 1));
   if (nextStep < ac.currentTime) nextStep = ac.currentTime + .02;
-  for (; nextStep < ac.currentTime + .12; nextStep += sixteenth, step++) playStep(step, nextStep, sixteenth);
+  for (; nextStep < ac.currentTime + .12; nextStep += sixteenth, step++) playStep(step, nextStep + (step % 2) * sixteenth * SWING, sixteenth);
 }
 
 function playStep(i, t, sixteenth) {
   const bar = i % 16, beat = i % 4, barIndex = Math.floor(i / 16) % ARRANGEMENT.length;
   const section = ARRANGEMENT[barIndex], previous = ARRANGEMENT[(barIndex + ARRANGEMENT.length - 1) % ARRANGEMENT.length];
+  const fill = barIndex % 8 === 7 && bar >= 12;
   if (bar === 0) {
+    const closing = barIndex >= ARRANGEMENT.length - 2;
+    music.acidFilters.forEach(fl => fl.frequency.setTargetAtTime(closing ? 300 : section.acid, t, 32 * sixteenth));
+    music.acidFilters[1].Q.setTargetAtTime(section.q, t, 16 * sixteenth);
+    music.acidDub.gain.setTargetAtTime(section.dubAcid ? .3 : 0, t, .5);
+    music.echo.delayTime.setValueAtTime(sixteenth * 3, t);
     music.pads.gain.setTargetAtTime((section.pads ?? 0) * .035, t, 1.5);
-    music.air.gain.setTargetAtTime((section.air ?? 0) * .05, t, 2.5);
-    if (section !== previous && section.riser && !previous.riser) {
-      const end = t + ARRANGEMENT.filter(s => s.riser).length * 16 * sixteenth;
-      music.riserFilter.frequency.setValueAtTime(300, t); music.riserFilter.frequency.exponentialRampToValueAtTime(6000, end);
-      music.riser.gain.setValueAtTime(0, t); music.riser.gain.linearRampToValueAtTime(.06, end);
-    }
-    if (!section.riser && previous.riser) {
-      music.riser.gain.cancelScheduledValues(t); music.riser.gain.setValueAtTime(0, t);
-      trigger(bank.clang, music.metal, t, 1.5);
-    }
+    music.choir.forEach((o, k) => o.frequency.setTargetAtTime(hz(ROOT + 24 + 12 * (k >> 2) + section.padNote), t, .4));
+    music.sheen.gain.setTargetAtTime(section.sheen ?? 0, t, 2);
+    music.air.gain.setTargetAtTime((section.air ?? 0) * .1, t, 2.5);
+    if (previous.padNote && !section.padNote) trigger(bank.clang, music.clang, t, 1.5);
   }
   if (beat === 0) {
-    if (section.kick) {
+    if (section.kick && !(fill && bar === 12)) {
       trigger(bank.kick, music.kick, t, section.kick); trigger(bank.kick, music.rumble, t, section.kick);
-      music.pump.gain.setValueAtTime(.4, t); music.pump.gain.linearRampToValueAtTime(1, t + sixteenth * 3);
+      music.pump.gain.setValueAtTime(.55, t); music.pump.gain.linearRampToValueAtTime(1, t + sixteenth * 3);
     }
     if (!finished) trigger(bank.kick, sources.target, t, .8, beatRate());
   }
-  if (section.bass && bar in BASS) bassNote(hz(ROOT + BASS[bar][0]), t, BASS[bar][1] * sixteenth);
+  if (HAT_VELOCITY[bar]) {
+    if (!(fill && bar > 12)) trigger(bank.hat, music.hats, t, HAT_VELOCITY[bar] * section.hats);
+    if (!finished) trigger(bank.hat, sources.target, t, HAT_VELOCITY[bar], beatRate());
+  }
   if (beat === 2) {
     if (section.ride) trigger(bank.ride, music.ride, t);
     if (!finished && LEVELS[level].decoy) trigger(bank.ride, sources.decoy, t, .8);
   }
-  if (beat) { trigger(bank.hat, music.hats, t, HAT_ACCENT[beat] * section.hats); if (!finished) trigger(bank.hat, sources.target, t, HAT_ACCENT[beat], beatRate()); }
-  if (section.metal && METAL.includes(bar)) trigger(bank.clang, music.metal, t);
+  const fillAcid = barIndex % 4 === 3 && bar >= 12;
+  acidStep(fillAcid ? ACID_FILL[bar - 12] : ACID_NOTE[bar], fillAcid ? bar === 13 : ACID_ACCENT[bar], fillAcid ? bar < 15 : ACID_SLIDE[bar], t, sixteenth, section.decay);
+  if (section.sub && bar in SUB) {
+    music.subEnv.gain.setValueAtTime(0, t); music.subEnv.gain.linearRampToValueAtTime(.25, t + .006); music.subEnv.gain.setTargetAtTime(0, t + SUB[bar] * sixteenth * .8, .04);
+  }
+  if (section.open && OPEN_HAT.includes(bar)) trigger(bank.openHat, music.open, t);
+  if (section.clap && CLAP.includes(bar)) trigger(bank.clap, music.clap, t);
+  if (section.rim && RIM.includes(bar)) trigger(bank.rim, music.rim, t);
+  if (section.stab && STAB.includes(bar)) trigger(bank.stab, music.stab, t);
+  if (section.stab && barIndex % 4 === 3 && bar === 6) trigger(bank.stab, music.stab, t, .8, barIndex % 8 === 7 ? 2 ** (-2 / 12) : 2 ** (1 / 12));
+  if (section.clang && bar === 13) trigger(bank.clang, music.clang, t);
 }
 
 // ---------- Sound bank: layered effects pre-rendered offline, several variants each ----------
@@ -590,21 +625,38 @@ function comb(ctx, dest, { delay, to, glide = 1, feedback = .8 }) {
 // Inharmonic square cluster, the metallic core of drum-machine cymbals.
 function metal(decay, pitch = 1) {
   return (ctx, o) => {
-    const band = filter(ctx, filter(ctx, envGain(ctx, o, 0, .9, .001, decay), { type: 'highpass', f: 7000 }), { type: 'bandpass', f: 10000, q: .8 });
-    [205.3, 304.4, 369.6, 522.7, 540, 800].forEach(f => osc(ctx, band, { type: 'square', f: f * 1.6 * pitch, peak: .3, attack: .0005, decay: decay * 2 }));
-    hiss(ctx, band, { type: 'highpass', f: 8000, peak: .25, decay });
+    const band = filter(ctx, filter(ctx, envGain(ctx, crush(ctx, o, 8), 0, .9, .001, decay), { type: 'highpass', f: 7000 }), { type: 'bandpass', f: 8500, q: .8 });
+    [205.3, 304.4, 369.6, 522.7, 540, 800].forEach(f => osc(ctx, band, { type: 'square', f: f * 1.6 * pitch, peak: .15, attack: .0005, decay: decay * 2 }));
+    hiss(ctx, band, { type: 'highpass', f: 8000, peak: .6, decay });
   };
 }
 
 const SOUNDS = {
-  // 909-style kick: tuned sine swept down from a click, slightly driven.
+  // 909-style kick tuned to the root (A1), a fast punch sweep, and a noise click that HRTF can localise.
   kick(ctx, o) {
-    const drive = shaper(ctx, o, 1.6);
-    osc(ctx, drive, { f: 240, to: 50, glide: .05, peak: 1, attack: .001, decay: .55 });
-    osc(ctx, filter(ctx, o, { f: 4000 }), { type: 'square', f: 900, peak: .25, attack: .0005, decay: .006 });
+    const drive = shaper(ctx, o, 2.2);
+    osc(ctx, drive, { f: 110, to: 55, glide: .12, peak: 1, attack: .001, decay: .36 });
+    osc(ctx, drive, { f: 300, to: 60, glide: .025, peak: .7, attack: .001, decay: .05 });
     hiss(ctx, o, { type: 'highpass', f: 3000, peak: .3, decay: .008 });
+    hiss(ctx, o, { type: 'bandpass', f: 1800, q: .7, peak: .35, decay: .012 });
   },
-  hat: metal(.04), ride: metal(.5, 1.25),
+  clap(ctx, o) {
+    const d = shaper(ctx, o, 2);
+    [0, .011, .022].forEach(t => hiss(ctx, d, { t, f: 1100, q: 1.8, peak: .7, decay: .012 }));
+    hiss(ctx, d, { t: .03, f: 1100, q: 1.2, peak: .6, decay: .16 });
+  },
+  rim(ctx, o) {
+    const d = shaper(ctx, filter(ctx, o, { type: 'highpass', f: 400 }), 4);
+    osc(ctx, d, { type: 'square', f: 1700, peak: .5, attack: .0005, decay: .012 });
+    osc(ctx, d, { f: 480, peak: .6, attack: .0005, decay: .02 });
+  },
+  // M1-style organ stab: one quartal chord (A, D, G, C), neither major nor minor, sampled at 12-bit grit.
+  stab(ctx, o) {
+    const d = crush(ctx, filter(ctx, o, { f: 1300 }), 8);
+    [12, 17, 22, 27].forEach(n => [[1, .3], [2, .15], [3, .1]].forEach(([h, peak]) => osc(ctx, d, { f: hz(ROOT + n) * h, peak, attack: .003, decay: .22 })));
+    hiss(ctx, d, { type: 'highpass', f: 2000, peak: .3, decay: .004 });
+  },
+  hat: metal(.05), openHat: metal(.18), ride: metal(.5, 1.25),
   // Industrial hit: struck sheet metal, ring-modulated and resonating in a short tube, bit-crushed.
   clang(ctx, o) {
     const body = comb(ctx, crush(ctx, o, 6), { delay: .0047, feedback: .7 });
@@ -738,7 +790,7 @@ const bankReady = (async () => {
     variants(1, .5, 2, SOUNDS.denied), variants(1, .8, 1, SOUNDS.reveal), variants(1, 3, 2, SOUNDS.levelUp), variants(1, 5, 2, SOUNDS.win),
     Promise.all([0, 1, 2, 3, 4].map(s => render(1, 2, reward(s)))),
   ]);
-  [bank.kick] = await variants(1, .7, 1, SOUNDS.kick); [bank.hat] = await variants(1, .2, 1, SOUNDS.hat); [bank.ride] = await variants(1, .8, 1, SOUNDS.ride); [bank.clang] = await variants(1, .6, 1, SOUNDS.clang);
+  [bank.kick] = await variants(1, .7, 1, SOUNDS.kick); [bank.hat] = await variants(1, .2, 1, SOUNDS.hat); [bank.ride] = await variants(1, .8, 1, SOUNDS.ride); [bank.openHat] = await variants(1, .3, 1, SOUNDS.openHat); [bank.clap] = await variants(1, .3, 1, SOUNDS.clap); [bank.rim] = await variants(1, .1, 1, SOUNDS.rim); [bank.stab] = await variants(1, .5, 1, SOUNDS.stab); [bank.clang] = await variants(1, .6, 1, SOUNDS.clang);
   bank.ambience = seamless(await render(AMBIENCE_LOOP + 2, 2, suitAmbience), AMBIENCE_LOOP, 2);
 })();
 
@@ -1153,7 +1205,7 @@ renderer.setAnimationLoop(ms => {
     ambience.gain.setTargetAtTime(closed ? .03 : musicOn ? .05 : .12, ac.currentTime, .3);
     if (music) {
       music.gain.gain.setTargetAtTime(musicOn ? closed ? .3 : .6 : 0, ac.currentTime, .15);
-      music.lowpass.frequency.setTargetAtTime(closed ? 280 : 16000, ac.currentTime, closed ? .06 : .35);
+      music.lowpass.frequency.setTargetAtTime(closed ? 280 : 11500, ac.currentTime, closed ? .06 : .35);
       music.kick.gain.setTargetAtTime(musicOn && !closed ? .7 : 0, ac.currentTime, .05);
     }
     const l = ac.listener;
