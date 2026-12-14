@@ -328,7 +328,7 @@ function buildCubes(layout) {
   carousel.rotation.y = 0;
   cubes = layout.map(p => {
     const c = new THREE.Mesh(cubeGeo, armorMat), core = new THREE.Mesh(coreGeo, new THREE.MeshBasicMaterial({ toneMapped: false }));
-    c.castShadow = c.receiveShadow = core.castShadow = true; c.userData.gone = 9; c.add(core); c.position.copy(p); carousel.add(c); return c;
+    c.castShadow = c.receiveShadow = core.castShadow = true; c.userData = { gone: 9, jolt: 9, home: p, push: new THREE.Vector3() }; c.add(core); c.position.copy(p); carousel.add(c); return c;
   });
 }
 
@@ -868,6 +868,34 @@ function explode(center, orientation) {
   }));
 }
 
+// One shared shield shell, attached to whichever wrong cube has just stopped a slug.
+const shieldMat = new THREE.ShaderMaterial({
+  transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+  uniforms: { age: { value: 9 }, impact: { value: new THREE.Vector3() }, hex: { value: canvasTexture(96, 56, ctx => {
+    ctx.fillStyle = '#000'; ctx.fillRect(0, 0, 96, 56); ctx.strokeStyle = '#fff'; ctx.lineWidth = 3;
+    [[0, 0], [96, 0], [0, 56], [96, 56], [48, 28]].forEach(([x, y]) => {
+      ctx.beginPath(); [[32, 0], [16, 28], [-16, 28], [-32, 0], [-16, -28], [16, -28]].forEach(([dx, dy]) => ctx.lineTo(x + dx, y + dy)); ctx.closePath(); ctx.stroke();
+    });
+  }) } },
+  vertexShader: 'varying vec3 vDir; varying vec2 vUv; void main() { vDir = normalize(position); vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+  fragmentShader: `uniform sampler2D hex; uniform vec3 impact; uniform float age; varying vec3 vDir; varying vec2 vUv;
+    void main() {
+      float angle = acos(clamp(dot(vDir, impact), -1., 1.)), ripple = exp(-pow((angle - age * 9.) * 5., 2.));
+      float strength = (texture2D(hex, vUv * vec2(10., 5.)).r * .6 + .1 + ripple) * exp(-age * 5.) * (1. + 2. * exp(-angle * 3.));
+      gl_FragColor = vec4(mix(vec3(.35, .85, 1.), vec3(1.), ripple) * strength, 1.);
+    }`,
+});
+shieldMat.uniforms.hex.value.wrapS = shieldMat.uniforms.hex.value.wrapT = THREE.RepeatWrapping;
+const shield = new THREE.Mesh(new THREE.SphereGeometry(.64, 24, 16), shieldMat), UP = new THREE.Vector3(0, 1, 0);
+function deflect(cube, point, incoming) {
+  const bounce = incoming.clone().reflect(w.randomDirection().multiplyScalar(.6).sub(incoming).normalize());
+  cube.add(shield); shieldMat.uniforms.impact.value.copy(cube.worldToLocal(w.copy(point))).normalize(); shieldMat.uniforms.age.value = 0;
+  cube.userData.jolt = 0; cube.userData.push.copy(incoming).applyAxisAngle(UP, -carousel.rotation.y);
+  emit(point, { color: 0xbff4ff, size: .6, life: .1, additive: true });
+  for (let i = 0; i < 10; i++) emit(point, { color: i % 2 ? 0xbff4ff : 0xffe2b0, size: .05, life: .5, gravity: GRAVITY, additive: true, spread: 2.5, push: bounce.clone().multiplyScalar(2) });
+  launch(point, point.clone().addScaledVector(bounce, rand(5, 9))); sfx.deflect(point);
+}
+
 const origin = new THREE.Vector3(), dir = new THREE.Vector3(), q = new THREE.Quaternion(), w = new THREE.Vector3();
 function shoot(obj) {
   if (!ac) return;
@@ -889,9 +917,15 @@ function shoot(obj) {
     launch(muzzle, pos, () => { explode(pos, orientation); cube.userData.gone = 0; sfx.hit(pos, count); });
     if (hits === HITS_PER_LEVEL) { finishLevel(); return; }
   } else {
-    const reach = -origin.y / dir.y, ground = dir.y < -.02 ? origin.clone().addScaledVector(dir, Math.min(reach, 40)) : null;
-    if (ground && reach < 40) ground.y = height(ground.x, ground.z);
-    launch(muzzle, ground ?? origin.clone().addScaledVector(dir, 80), ground && (() => { sfx.ground(ground); if (reach < 40) impact(ground); }));
+    const blocker = cubes[best], center = blocker.getWorldPosition(new THREE.Vector3());
+    if (best !== target && blocker.visible && bestAngle < Math.atan2(.55, center.distanceTo(origin))) {
+      const incoming = center.clone().sub(muzzle).normalize(), point = center.addScaledVector(incoming, -.64);
+      launch(muzzle, point, () => deflect(blocker, point, incoming));
+    } else {
+      const reach = -origin.y / dir.y, ground = dir.y < -.02 ? origin.clone().addScaledVector(dir, Math.min(reach, 40)) : null;
+      if (ground && reach < 40) ground.y = height(ground.x, ground.z);
+      launch(muzzle, ground ?? origin.clone().addScaledVector(dir, 80), ground && (() => { sfx.ground(ground); if (reach < 40) impact(ground); }));
+    }
     sfx.miss(pos); missCube = cubes[target]; missGlow = 1;
   }
   status = hit ? 'Touché' : 'Raté'; refresh(); toast(!hit);
@@ -948,6 +982,7 @@ renderer.setAnimationLoop(ms => {
   bannerTime = Math.max(bannerTime - dt, 0); banner.visible = bannerTime > 0; banner.material.opacity = Math.min(bannerTime, 1);
   banner.position.set(0, .35, -2).applyQuaternion(q).add(head);
   ear.position.set(0, 0, -2).applyQuaternion(q).add(head); ear.material.opacity = veilAmount * .8; ear.scale.setScalar(.34 + Math.sin(ms / 240) * .03);
+  shield.visible = (shieldMat.uniforms.age.value += dt) < 1;
   blastAge += dt; shock.material.opacity = Math.max(1 - blastAge / .45, 0); shock.scale.setScalar(.5 + blastAge * 11); hotMat.emissiveIntensity = 4 * Math.exp(-blastAge * 1.2);
   const shrink = 1 - smooth(blastAge, 3.5, 4.5);
   debris.forEach(set => {
@@ -965,8 +1000,9 @@ renderer.setAnimationLoop(ms => {
   });
   missGlow = Math.max(missGlow - dt / .8, 0);
   cubes.forEach((c, i) => {
-    const m = c === missCube ? missGlow : 0, back = smooth(c.userData.gone += dt, 1.6, 2);
-    c.rotation.y += dt * .5; c.children[0].material.color.setRGB(1, .46 * (1 - m) + 1 - back, .06 * (1 - m) + 1 - back);
+    const u = c.userData, m = c === missCube ? missGlow : 0, back = smooth(u.gone += dt, 1.6, 2);
+    u.jolt += dt; c.position.copy(u.home).addScaledVector(u.push, .06 * Math.exp(-u.jolt * 8) * Math.cos(u.jolt * 25));
+    c.rotation.y += dt * .5; c.children[0].material.color.setRGB(1, .46 * (1 - m) + 1 - back, .06 * (1 - m) + 1 - back).multiplyScalar(u.jolt < .35 && Math.sin(u.jolt * 90) > 0 ? .25 : 1);
     c.visible = back > 0; c.scale.setScalar(back * (1 + .25 * Math.sin(back * Math.PI)));
     c.getWorldPosition(w); underglow.setMatrixAt(i, glowMatrix.makeScale(1.1 + w.y * .3, 1, 1.1 + w.y * .3).setPosition(w.x, 0, w.z));
     underglow.setColorAt(i, sand.setRGB(1 + m * 2, .46 * (1 - m), .06 * (1 - m)).multiplyScalar(.4 * back / (1 + w.y)));
