@@ -157,6 +157,31 @@ const LEVELS = [
 ];
 const HITS_PER_LEVEL = 5;
 
+// One airless world per level. ground: [base, dark patches, crater ejecta]. relief scales the terrain height, rocks included.
+// sun.size and twin.size are sprite sizes at 300 m; twin is a second disc or streak sharing the sun's light. body.at is the planet's position, body.rings a ring colour.
+const WORLDS = [
+  { ground: [0xd9a066, 0xa8683a, 0xf0d2a4], roughness: 1, rock: 0xb07c54, rockRoughness: .95, pad: 0xe6c79c, dust: 0xc9955c, bounce: [0xb98250, 2.5], relief: 1, stars: [900, 1.5, 0xffffff],
+    sun: { color: 0xfff2dd, intensity: 9, dir: [.75, .4, -.52], size: 40 },
+    body: { at: [-150, 95, -200], size: 120, bands: ['#c9d3e6', '#8fa3c7', '#dfe3ea', '#6f86b3', '#aebbd6', '#8296c0', '#d3d9e6', '#7289b5'], rings: '#b9ae9c' } },
+  { ground: [0xa9a9a6, 0x6c6c70, 0xe2e2de], roughness: 1, rock: 0x7d7d80, rockRoughness: 1, pad: 0x23262c, dust: 0x9a9a98, bounce: [0x8d8d8d, 2.2], relief: .75, stars: [1600, 1.5, 0xffffff],
+    sun: { color: 0xffffff, intensity: 8.5, dir: [-.55, .6, .5], size: 34 },
+    body: { at: [90, 62, -230], size: 150, bands: ['#e9eef4', '#3c78b4', '#2c5f9e', '#3f8a78', '#2a5c9c', '#3a74b0', '#2f66a4', '#e4eaf2'], clouds: 'rgba(255,255,255,.75)' } },
+  { ground: [0x2b2629, 0x0e0c10, 0x6a3524], roughness: .5, rock: 0x17151a, rockRoughness: .3, pad: 0xff8a4a, dust: 0x4a3a38, bounce: [0x8a3018, 2.6], relief: 1.35, stars: [450, 1.5, 0xffc9a8],
+    sun: { color: 0xff6a3a, intensity: 12, dir: [-.62, .34, -.7], size: 300 } },
+  { ground: [0xa8cdea, 0x6f9fcf, 0xf4fbff], roughness: .55, rock: 0x9cc3e2, rockRoughness: .35, pad: 0x16324f, dust: 0xdcecf8, bounce: [0x7fa6cc, 2.4], relief: .5, stars: [1100, 1.5, 0xdfeaff],
+    sun: { color: 0xeaf3ff, intensity: 7, dir: [.6, .5, .62], size: 22 },
+    body: { at: [70, 120, -220], size: 300, bands: ['#e6cf9f', '#c99a5e', '#efe0b8', '#b9824a', '#dcc08a', '#c08c52', '#ead6a6', '#a9743e'], rings: '#d8c9a4' } },
+  { ground: [0xb4522b, 0x6a2a17, 0xd88c5a], roughness: 1, rock: 0x86391f, rockRoughness: .9, pad: 0xf4d3ac, dust: 0xa8532f, bounce: [0x9a4826, 2.5], relief: 2.1, stars: [700, 1.5, 0xffe9d6],
+    sun: { color: 0xffe6c8, intensity: 9, dir: [.3, .8, .35], size: 36 },
+    body: { at: [-90, 210, -120], size: 46, bands: ['#d9cfc2', '#b8aa9a', '#cfc3b4', '#a39485', '#c9bcab', '#b3a493', '#d2c6b7', '#a89988'] } },
+  { ground: [0xb99ae2, 0x7f5fb8, 0xf2e8ff], roughness: .7, rock: 0x6f4f9e, rockRoughness: .6, pad: 0x35205e, dust: 0xd8caee, bounce: [0x8e78bc, 2.4], relief: .3, stars: [1000, 1.5, 0xf0e4ff],
+    sun: { color: 0xffe9d8, intensity: 8.5, dir: [-.5, .36, -.78], size: 56 }, twin: { color: 0xff8a5a, dir: [-.4, .3, -.86], size: [34, 34] },
+    body: { at: [190, 130, -60], size: 70, bands: ['#f0b8d8', '#c878b8', '#f6d0e6', '#a85aa0', '#e0a0cc', '#b868ac', '#f2c4de', '#9a5096'] } },
+  { ground: [0x252d40, 0x0c1020, 0x3f6a8c], roughness: .65, rock: 0x161c2c, rockRoughness: .45, pad: 0x4fe0ff, dust: 0x4a5a78, bounce: [0x2c5a7c, 2.6], relief: 1.6, stars: [1600, 2, 0xcfe4ff],
+    sun: { color: 0x9fd0ff, intensity: 8, dir: [.2, .62, -.76], size: 16 }, twin: { color: 0x58ffc0, dir: [.2, .62, -.76], size: [7, 330], rotation: .6 },
+    body: { at: [-170, 80, -170], size: 170, bands: ['#12303a', '#0a1c26', '#183c44', '#081820', '#143440', '#0c2028', '#1a4048', '#0a1a22'], rings: '#6dffb5' } },
+];
+
 const $ = id => document.getElementById(id);
 const clock = s => Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
 const tirs = n => n + (n > 1 ? ' tirs' : ' tir');
@@ -203,35 +228,44 @@ function bumpMaps(size, strength, draw) {
   return maps;
 }
 
-// No atmosphere: black sky, one raking sun, no haze, and the only fill light is what bounces off the sand.
-// That bounce is a hemisphere light; only the metals pay for an environment map.
-const SUN = new THREE.Vector3(.75, .4, -.52).normalize();
-const sunLight = new THREE.DirectionalLight(0xfff2dd, 9); sunLight.position.copy(SUN).multiplyScalar(60); sunLight.castShadow = true;
-Object.assign(sunLight.shadow.camera, { left: -18, right: 18, top: 12, bottom: -9, near: 1, far: 120 }); sunLight.shadow.bias = -.0004; sunLight.shadow.normalBias = .02;
-const bounce = new THREE.Scene();
-bounce.add(new THREE.Mesh(new THREE.SphereGeometry(10, 16, 8), new THREE.MeshBasicMaterial({ side: THREE.BackSide, map: canvasTexture(4, 64, ctx => {
-  ctx.fillStyle = '#b98250'; ctx.fillRect(0, 33, 4, 31);
-}) })));
-const envMap = new THREE.PMREMGenerator(renderer).fromScene(bounce).texture, sandBounce = () => new THREE.HemisphereLight(0x000000, 0xb98250, 2.5);
+// No atmosphere: black sky, one raking sun, no haze, and the only fill light is what bounces off the ground.
+// That bounce is a hemisphere light; only the metals pay for an environment map, prefiltered once per world so a level change renders nothing.
+const SUN = new THREE.Vector3();
+const sunLight = new THREE.DirectionalLight(); sunLight.castShadow = true;
+Object.assign(sunLight.shadow.camera, { left: -18, right: 18, near: 1, far: 120 }); sunLight.shadow.bias = -.0004; sunLight.shadow.normalBias = .02;
+const pmrem = new THREE.PMREMGenerator(renderer), horizon = canvasTexture(256, 128);
+WORLDS.forEach(world => {
+  const ctx = horizon.image.getContext('2d');
+  ctx.fillStyle = '#000'; ctx.fillRect(0, 0, 256, 128); ctx.fillStyle = tint.set(world.bounce[0]).getStyle(); ctx.fillRect(0, 66, 256, 62);
+  horizon.needsUpdate = true; world.envMap = pmrem.fromEquirectangular(horizon).texture;
+});
+pmrem.dispose(); horizon.dispose();
+const envMap = WORLDS[0].envMap, groundBounce = () => new THREE.HemisphereLight(0x000000);
 
-const starPositions = [...Array(900)].flatMap(() => v.setFromSphericalCoords(350, Math.acos(Math.random()), Math.random() * 7).toArray());
+const starPositions = [...Array(1600)].flatMap(() => v.setFromSphericalCoords(350, Math.acos(Math.random()), Math.random() * 7).toArray());
 const stars = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(starPositions, 3)),
-  new THREE.PointsMaterial({ color: 0xffffff, size: 1.5, sizeAttenuation: false, toneMapped: false }));
-const sun = sprite(radial(128, [[0, '#fff'], [.18, '#fff'], [.2, 'rgba(255,244,220,.3)'], [1, 'rgba(255,244,220,0)']]), { depthWrite: false, blending: THREE.AdditiveBlending });
-sun.position.copy(SUN).multiplyScalar(300); sun.scale.setScalar(40);
-const planet = sprite(canvasTexture(512, 512, ctx => {
-  const band = (from, to) => { ctx.beginPath(); ctx.ellipse(256, 256, 250, 34, -.3, from, to); ctx.stroke(); };
-  ctx.strokeStyle = '#b9ae9c'; ctx.lineWidth = 7; band(0, 7);
+  new THREE.PointsMaterial({ sizeAttenuation: false, toneMapped: false }));
+const glare = radial(128, [[0, '#fff'], [.18, '#fff'], [.2, 'rgba(255,255,255,.3)'], [1, 'rgba(255,255,255,0)']]);
+const [sun, twin] = [0, 1].map(() => sprite(glare, { depthWrite: false, blending: THREE.AdditiveBlending }));
+const planetTex = canvasTexture(512, 512), planet = sprite(planetTex, { depthWrite: false });
+function paintPlanet({ at, bands, rings, clouds }) {
+  const ctx = planetTex.image.getContext('2d'), band = (from, to) => { ctx.beginPath(); ctx.ellipse(256, 256, 250, 34, -.3, from, to); ctx.stroke(); };
+  ctx.clearRect(0, 0, 512, 512); ctx.strokeStyle = rings; ctx.lineWidth = 7; if (rings) band(0, 7);
   ctx.save(); ctx.beginPath(); ctx.arc(256, 256, 180, 0, 7); ctx.clip();
-  ['#c9d3e6', '#8fa3c7', '#dfe3ea', '#6f86b3', '#aebbd6', '#8296c0', '#d3d9e6', '#7289b5'].forEach((color, i) => { ctx.fillStyle = color; ctx.fillRect(0, 76 + i * 45, 512, 45); });
-  ctx.fillStyle = '#030305'; ctx.beginPath(); ctx.arc(150, 290, 215, 0, 7); ctx.fill(); ctx.restore();
-  band(0, Math.PI);
-}), { depthWrite: false });
-planet.position.set(-150, 95, -200); planet.scale.setScalar(120);
+  bands.forEach((color, i) => { ctx.fillStyle = color; ctx.fillRect(0, 76 + i * 45, 512, 45); });
+  ctx.fillStyle = clouds;
+  if (clouds) for (let i = 0; i < 46; i++) { ctx.beginPath(); ctx.ellipse(Math.random() * 512, 76 + Math.random() * 360, 14 + Math.random() * 50, 4 + Math.random() * 9, Math.random() - .5, 0, 7); ctx.fill(); }
+  // The night side is a dark disc slid away from the sun, as the sun and the planet stand in the sky.
+  w.set(...at).normalize(); v.set(0, 1, 0).cross(w).normalize(); normal.crossVectors(w, v);
+  const x = -SUN.dot(v), y = SUN.dot(normal), slide = (60 + 170 * (1 - SUN.dot(w))) / (Math.hypot(x, y) || 1);
+  ctx.fillStyle = '#030305'; ctx.beginPath(); ctx.arc(256 - x * slide, 256 + y * slide, 215, 0, 7); ctx.fill(); ctx.restore();
+  if (rings) band(0, Math.PI);
+  planetTex.needsUpdate = true;
+}
 
 const noise = new ImprovedNoise();
 const CRATERS = [[38, -30, 9], [-45, 12, 12], [10, 52, 7], [-28, -48, 6], [60, 35, 14]];
-function height(x, z) {
+function terrain(x, z) {
   const r = Math.hypot(x, z);
   let h = 1.5 + Math.sin(x * .05 + Math.sin(z * .03) * 2) * 2.2 + Math.sin(z * .08 + x * .02) * 1.2 + noise.noise(x * .035, z * .035, 0) * 3 + noise.noise(x * .15, z * .15, 7) * .5
     + smooth(r, 60, 150) * Math.abs(Math.sin(x * .021 + 1) * Math.cos(z * .024)) * 24;
@@ -239,27 +273,49 @@ function height(x, z) {
   // Level around the player so the lowest cubes are never buried.
   return h * smooth(r, 9, 30);
 }
+let world;
+const height = (x, z) => terrain(x, z) * world.relief;
 // The grid is squeezed towards the player: fine triangles nearby, coarse ones at the horizon.
-const groundGeo = new THREE.PlaneGeometry(2, 2, 180, 180).rotateX(-Math.PI / 2), groundPos = groundGeo.attributes.position, groundColors = [], groundUvs = [];
-const sand = new THREE.Color(), ochre = new THREE.Color(0xa8683a), pale = new THREE.Color(0xf0d2a4);
+const groundGeo = new THREE.PlaneGeometry(2, 2, 180, 180).rotateX(-Math.PI / 2), groundPos = groundGeo.attributes.position, groundUvs = [], groundMix = [];
 for (let i = 0; i < groundPos.count; i++) {
-  const u = groundPos.getX(i), v = groundPos.getZ(i), spread = 150 * Math.max(Math.abs(u), Math.abs(v)) ** .8, x = u * spread, z = v * spread, y = height(x, z);
-  groundPos.setXYZ(i, x, y, z); groundUvs.push(x / 300, z / 300);
-  // The shadow map only covers the play area, so dune and crater shadows further out are baked.
-  let lit = 1, ejecta = 0;
-  if (Math.hypot(x, z) > 16) for (let t = 4; lit && t < 120; t *= 1.25) if (height(x + SUN.x * t, z + SUN.z * t) > y + SUN.y * t + .15) lit = 0;
+  const u = groundPos.getX(i), v = groundPos.getZ(i), spread = 150 * Math.max(Math.abs(u), Math.abs(v)) ** .8, x = u * spread, z = v * spread;
+  groundPos.setXYZ(i, x, terrain(x, z), z); groundUvs.push(x / 300, z / 300);
+  let ejecta = 0;
   for (const [cx, cz, size] of CRATERS) {
     const d = Math.hypot(x - cx, z - cz) / size;
     if (d > .9 && d < 2.5) ejecta = Math.max(ejecta, (1 - (d - .9) / 1.6) * (.5 + .5 * Math.sin(Math.atan2(z - cz, x - cx) * 11 + size)));
   }
-  sand.set(0xd9a066).lerp(ochre, clamp(.5 + noise.noise(x * .05, z * .05, 3) * .9, 0, 1)).lerp(pale, ejecta * .7).multiplyScalar(lit);
-  groundColors.push(sand.r, sand.g, sand.b);
+  groundMix.push(clamp(.5 + noise.noise(x * .05, z * .05, 3) * .9, 0, 1), ejecta * .7);
 }
-groundGeo.setAttribute('color', new THREE.Float32BufferAttribute(groundColors, 3)); groundGeo.setAttribute('uv', new THREE.Float32BufferAttribute(groundUvs, 2));
+groundGeo.setAttribute('color', new THREE.Float32BufferAttribute(groundPos.count * 3, 3)); groundGeo.setAttribute('uv', new THREE.Float32BufferAttribute(groundUvs, 2));
 groundGeo.computeVertexNormals();
+// The shadow map only covers the play area, so dune and crater shadows further out are baked into the vertex colours, once per world.
+// The rays march through a 2 m height field: evaluating the terrain itself for seven suns would stall the load.
+const FIELD = 271, field = Float32Array.from({ length: FIELD * FIELD }, (_, i) => terrain(i % FIELD * 2 - 270, Math.floor(i / FIELD) * 2 - 270));
+function fieldHeight(x, z) {
+  const fx = x / 2 + 135, fz = z / 2 + 135, ix = Math.floor(fx), iz = Math.floor(fz), a = fx - ix, b = fz - iz, k = iz * FIELD + ix;
+  return (field[k] * (1 - a) + field[k + 1] * a) * (1 - b) + (field[k + FIELD] * (1 - a) + field[k + FIELD + 1] * a) * b;
+}
+WORLDS.forEach(world => {
+  const { relief } = world;
+  w.set(...world.sun.dir).normalize();
+  world.lit = Uint8Array.from({ length: groundPos.count }, (_, i) => {
+    const x = groundPos.getX(i), y = groundPos.getY(i) * relief, z = groundPos.getZ(i);
+    if (Math.hypot(x, z) > 16) for (let t = 4; t < 120; t *= 1.25) if (fieldHeight(x + w.x * t, z + w.z * t) * relief > y + w.y * t + .15) return 0;
+    return 1;
+  });
+});
+function paintGround() {
+  const colors = groundGeo.attributes.color, [base, dark, ejecta] = world.ground.map(color => new THREE.Color(color));
+  for (let i = 0; i < colors.count; i++) {
+    tint.copy(base).lerp(dark, groundMix[i * 2]).lerp(ejecta, groundMix[i * 2 + 1]).multiplyScalar(world.lit[i]);
+    colors.setXYZ(i, tint.r, tint.g, tint.b);
+  }
+  colors.needsUpdate = true;
+}
 const grain = canvasTexture(256, 256, ctx => {
   ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, 256, 256);
-  for (let i = 0; i < 5000; i++) { ctx.fillStyle = `rgba(70,45,25,${Math.random() * .5})`; ctx.fillRect(Math.random() * 256, Math.random() * 256, 2, 2); }
+  for (let i = 0; i < 5000; i++) { ctx.fillStyle = `rgba(48,48,48,${Math.random() * .5})`; ctx.fillRect(Math.random() * 256, Math.random() * 256, 2, 2); }
 });
 const regolith = bumpMaps(512, 2.5, ctx => {
   ctx.fillStyle = '#808080'; ctx.fillRect(0, 0, 512, 512);
@@ -280,20 +336,20 @@ ground.receiveShadow = true;
 // Survey markings as thin geometry rather than a big transparent disc, which cost a full-screen blend for a few lines.
 const pad = new THREE.Mesh(mergeGeometries([new THREE.RingGeometry(1.2, 1.3, 48), new THREE.RingGeometry(7.31, 7.37, 96),
   ...[...Array(24)].map((_, i) => { const from = i % 6 ? 7.03 : 6.4; return new THREE.PlaneGeometry(7.34 - from, .06).translate((7.34 + from) / 2, 0, 0).rotateZ(i * Math.PI / 12); })]).rotateX(-Math.PI / 2),
-  new THREE.MeshLambertMaterial({ color: 0xe6c79c }));
+  new THREE.MeshLambertMaterial());
 pad.position.y = .01; pad.receiveShadow = true;
 
-const rock = new THREE.Object3D();
+const rock = new THREE.Object3D(), land = new THREE.Group().add(ground);
 function strew(mesh, minSize, maxSize, minRadius, reach) {
   for (let i = 0; i < mesh.count; i++) {
     const size = minSize + Math.random() ** 3 * (maxSize - minSize), a = Math.random() * 7, r = minRadius + Math.random() ** 2 * reach;
-    rock.position.set(Math.sin(a) * r, 0, Math.cos(a) * r); rock.position.y = height(rock.position.x, rock.position.z) + size * .2;
+    rock.position.set(Math.sin(a) * r, 0, Math.cos(a) * r); rock.position.y = terrain(rock.position.x, rock.position.z) + size * .2;
     rock.scale.setScalar(size); rock.rotation.set(0, Math.random() * 7, Math.random() - .5); rock.updateMatrix();
     mesh.setMatrixAt(i, rock.matrix); mesh.setColorAt(i, tint.setScalar(.55 + Math.random() * .5));
   }
-  mesh.castShadow = mesh.receiveShadow = true; scene.add(mesh); return mesh;
+  mesh.castShadow = mesh.receiveShadow = true; land.add(mesh); return mesh;
 }
-const rockMat = new THREE.MeshStandardMaterial({ color: 0xb07c54, roughness: .95 });
+const rockMat = new THREE.MeshStandardMaterial();
 const rockSets = [0, 9, 18].map(seed => {
   const sphere = new THREE.IcosahedronGeometry(1, 3); sphere.deleteAttribute('uv'); sphere.deleteAttribute('normal');
   const geo = mergeVertices(sphere), pos = geo.attributes.position;
@@ -305,7 +361,7 @@ const rockSets = [0, 9, 18].map(seed => {
   geo.computeVertexNormals();
   return strew(new THREE.InstancedMesh(geo, rockMat, 14), .2, 1.3, 8, 40);
 });
-const pebbles = strew(new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), new THREE.MeshStandardMaterial({ color: 0xb07c54, roughness: 1, flatShading: true }), 600), .02, .1, 1.5, 22);
+const pebbles = strew(new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), new THREE.MeshStandardMaterial({ roughness: 1, flatShading: true }), 600), .02, .1, 1.5, 22);
 pebbles.castShadow = false;
 // The Quest and phones cannot afford the desktop shadow map and scatter density.
 function setQuality(light) {
@@ -313,7 +369,8 @@ function setQuality(light) {
   pebbles.count = light ? 150 : 600; rockSets.forEach(set => set.count = light ? 6 : 14);
 }
 setQuality(coarse);
-scene.add(sunLight, sandBounce(), stars, sun, planet, ground, pad);
+const skyBounce = groundBounce();
+scene.add(sunLight, skyBounce, stars, sun, twin, planet, land, pad);
 
 const carousel = new THREE.Group(); scene.add(carousel);
 const armor = bumpMaps(256, 3, ctx => {
@@ -932,8 +989,28 @@ function renderMenu() {
 
 function toMenu() { generation++; finished = true; eyesLatched = false; results = []; bannerTime = 0; document.exitPointerLock?.(); renderMenu(); show('menu'); }
 
+function setWorld(next) {
+  if (world === next) return;
+  world = next;
+  const { sun: star, bounce: [bounceColor, bounceLevel], stars: [starCount, starSize, starColor] } = world, shadow = sunLight.shadow.camera;
+  SUN.set(...star.dir).normalize(); sunLight.position.copy(SUN).multiplyScalar(60); viewSun.position.copy(SUN);
+  shadow.top = 18 * SUN.y + 5; shadow.bottom = -18 * SUN.y - 1; shadow.updateProjectionMatrix();
+  [sunLight, viewSun, sun.material].forEach(lit => lit.color.set(star.color)); sunLight.intensity = VIEW_LIGHTS[0][1] = star.intensity;
+  [skyBounce, viewBounce].forEach(light => light.groundColor.set(bounceColor)); skyBounce.intensity = VIEW_LIGHTS[2][1] = bounceLevel;
+  sun.position.copy(SUN).multiplyScalar(300); sun.scale.setScalar(star.size);
+  if (twin.visible = !!world.twin) {
+    twin.position.set(...world.twin.dir).setLength(300); twin.scale.set(...world.twin.size, 1);
+    twin.material.color.set(world.twin.color); twin.material.rotation = world.twin.rotation ?? 0;
+  }
+  if (planet.visible = !!world.body) { planet.position.set(...world.body.at); planet.scale.setScalar(world.body.size); paintPlanet(world.body); }
+  stars.geometry.setDrawRange(0, starCount); stars.material.size = starSize; stars.material.color.set(starColor);
+  land.scale.y = world.relief; paintGround(); ground.material.roughness = world.roughness;
+  rockMat.color.set(world.rock); pebbles.material.color.set(world.rock); rockMat.roughness = world.rockRoughness; pad.material.color.set(world.pad);
+  [armorMat, gunMat, darkMat, spentMat].forEach(metal => metal.envMap = world.envMap);
+}
+
 function startLevel(i) {
-  generation++; level = i; hits = shots = seconds = 0; levelStart = performance.now(); status = LEVELS[i].hint;
+  setWorld(WORLDS[i]); generation++; level = i; hits = shots = seconds = 0; levelStart = performance.now(); status = LEVELS[i].hint;
   buildCubes(LEVELS[i].layout); target = -1; pickTarget();
   announce('Niveau ' + (i + 1), LEVELS[i].name, LEVELS[i].hint); refresh();
 }
@@ -993,7 +1070,7 @@ const nextScorch = cycle(scorches);
 function impact(point) {
   const mark = nextScorch(); mark.position.copy(point).y += .025; mark.material.opacity = .85;
   // No air: dust and sparks fly on ballistic arcs instead of billowing.
-  for (let i = 0; i < 6; i++) emit(point, { color: 0xc9955c, size: .25, life: .9, grow: 2.5, gravity: 2, opacity: .5, spread: 1.2, lift: 1.6 });
+  for (let i = 0; i < 6; i++) emit(point, { color: world.dust, size: .25, life: .9, grow: 2.5, gravity: 2, opacity: .5, spread: 1.2, lift: 1.6 });
   for (let i = 0; i < 8; i++) emit(point, { color: 0xffc680, size: .05, life: .45, gravity: GRAVITY, additive: true, spread: 3, lift: 2.5 });
 }
 
@@ -1003,7 +1080,7 @@ function tumble(bit, dt) {
   bit.velocity.y -= GRAVITY * dt; bit.position.addScaledVector(bit.velocity, dt); bit.quaternion.premultiply(spinStep.setFromAxisAngle(bit.axis, bit.rate * dt));
   const floor = height(bit.position.x, bit.position.z) + bit.radius * bit.size;
   if (bit.position.y > floor) return;
-  if (!bit.landed) { bit.landed = true; emit(bit.position, { color: 0xc9955c, size: .15, life: .7, grow: 3, gravity: 2, opacity: .45, spread: .6, lift: .8 }); }
+  if (!bit.landed) { bit.landed = true; emit(bit.position, { color: world.dust, size: .15, life: .7, grow: 3, gravity: 2, opacity: .45, spread: .6, lift: .8 }); }
   bit.position.y = floor; bit.velocity.multiplyScalar(.65).y *= -.6; bit.rate *= .5;
 }
 
@@ -1048,8 +1125,8 @@ function animateWeapon(weapon, dt, dim) {
 // The desktop weapon lives in its own scene drawn after a depth clear, so it never clips into cubes or the ground.
 const viewScene = new THREE.Scene(), holder = new THREE.Group(), view = makeWeapon();
 // A faint visor glow keeps the shaded side of the weapon readable.
-const viewFill = new THREE.DirectionalLight(0x9fe3ff), viewSun = new THREE.DirectionalLight(0xfff2dd), viewBounce = sandBounce(), VIEW_LIGHTS = [[viewSun, 9], [viewFill, 1.2], [viewBounce, 2.5]], viewFlash = new THREE.PointLight(0xffc680, 0, 3), flashLight = new THREE.PointLight(0xffc680, 0, 12);
-viewSun.position.copy(SUN); viewFlash.position.z = .15; view.muzzle.add(viewFlash);
+const viewFill = new THREE.DirectionalLight(0x9fe3ff), viewSun = new THREE.DirectionalLight(0xfff2dd), viewBounce = groundBounce(), VIEW_LIGHTS = [[viewSun, 9], [viewFill, 1.2], [viewBounce, 2.5]], viewFlash = new THREE.PointLight(0xffc680, 0, 3), flashLight = new THREE.PointLight(0xffc680, 0, 12);
+viewFlash.position.z = .15; view.muzzle.add(viewFlash);
 viewFill.position.set(-1, .6, 1); holder.add(view.group, viewFill, viewFill.target); viewScene.add(viewSun, viewBounce, holder); scene.add(flashLight); cam.userData.weapon = view; view.group.scale.setScalar(.8);
 let flashAge = 1, lagYaw = 0, lagPitch = 0, lastYaw = 0, lastPitch = 0;
 
@@ -1359,10 +1436,10 @@ renderer.xr.addEventListener('sessionend', () => { setQuality(coarse); cam.posit
 
 $('title').innerHTML = [...'Tir à\nl\'oreille'].map((ch, i, all) => ch === '\n' ? '<br>' : `<span style="--k:${i / (all.length - 1)}">${ch}</span>`).join('');
 $('dots').innerHTML = '<i></i>'.repeat(HITS_PER_LEVEL);
-buildCubes(LEVELS[0].layout);
+buildCubes(LEVELS[0].layout); setWorld(WORLDS[0]);
 toMenu();
 // Link every effect's shader behind the menu, so the first shot and the first hit do not stall a frame.
-const dormant = [...debris, ...slugs, ...casings, ...scorches, sparks, shock, shield, banner, ear, veil, panel, clockFace].filter(o => !o.visible);
+const dormant = [...debris, ...slugs, ...casings, ...scorches, sparks, shock, shield, banner, ear, veil, panel, clockFace, twin].filter(o => !o.visible);
 dormant.forEach(o => o.visible = true); renderer.compile(scene, cam); renderer.compile(viewScene, cam); renderer.render(scene, cam); dormant.forEach(o => o.visible = false);
 </script>
 </body>
