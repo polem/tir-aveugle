@@ -156,7 +156,7 @@ const AMBER = '#ffb547', BONE = '#efe6d3', MISS = '#ff6b5e', FONT = '"Bricolage 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setSize(innerWidth, innerHeight); renderer.xr.enabled = true;
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.15;
-renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; document.body.appendChild(renderer.domElement);
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; document.body.appendChild(renderer.domElement);
 const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(75, innerWidth / innerHeight, .05, 400);
 cam.position.y = 1.6; cam.rotation.order = 'YXZ'; scene.add(cam);
 addEventListener('resize', () => {
@@ -176,7 +176,7 @@ function bumpMaps(size, strength, draw) {
   const at = (x, y) => src[((y + size) % size * size + (x + size) % size) * 4];
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
     normal.set((at(x - 1, y) - at(x + 1, y)) * strength, (at(x, y + 1) - at(x, y - 1)) * strength, 255).normalize().multiplyScalar(127).addScalar(128);
-    out.data.set([normal.x, normal.y, normal.z, 255], (y * size + x) * 4);
+    const i = (y * size + x) * 4; out.data[i] = normal.x; out.data[i + 1] = normal.y; out.data[i + 2] = normal.z; out.data[i + 3] = 255;
   }
   const maps = { height, normal: canvasTexture(size, size, ctx => ctx.putImageData(out, 0, 0)) };
   Object.values(maps).forEach(t => { t.colorSpace = THREE.NoColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; });
@@ -184,6 +184,7 @@ function bumpMaps(size, strength, draw) {
 }
 
 // No atmosphere: black sky, one raking sun, no haze, and the only fill light is what bounces off the sand.
+// That bounce is a hemisphere light; only the metals pay for an environment map.
 const SUN = new THREE.Vector3(.75, .4, -.52).normalize();
 const sunLight = new THREE.DirectionalLight(0xfff2dd, 9); sunLight.position.copy(SUN).multiplyScalar(60); sunLight.castShadow = true;
 Object.assign(sunLight.shadow.camera, { left: -18, right: 18, top: 12, bottom: -9, near: 1, far: 120 }); sunLight.shadow.bias = -.0004; sunLight.shadow.normalBias = .02;
@@ -191,7 +192,7 @@ const bounce = new THREE.Scene();
 bounce.add(new THREE.Mesh(new THREE.SphereGeometry(10, 16, 8), new THREE.MeshBasicMaterial({ side: THREE.BackSide, map: canvasTexture(4, 64, ctx => {
   ctx.fillStyle = '#b98250'; ctx.fillRect(0, 33, 4, 31);
 }) })));
-scene.environment = new THREE.PMREMGenerator(renderer).fromScene(bounce).texture;
+const envMap = new THREE.PMREMGenerator(renderer).fromScene(bounce).texture, sandBounce = () => new THREE.HemisphereLight(0x000000, 0xb98250, 2.5);
 
 const scatter = (count, place) => new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([...Array(count)].flatMap(() => place().toArray()), 3));
 const stars = new THREE.Points(scatter(900, () => new THREE.Vector3().setFromSphericalCoords(350, Math.acos(Math.random()), Math.random() * 7)),
@@ -230,7 +231,7 @@ for (let i = 0; i < groundPos.count; i++) {
   groundPos.setXYZ(i, x, y, z); groundUvs.push(x / 300, z / 300);
   // The shadow map only covers the play area, so dune and crater shadows further out are baked.
   let lit = 1, ejecta = 0;
-  if (Math.hypot(x, z) > 16) for (let t = 3; lit && t < 120; t += 3) if (height(x + SUN.x * t, z + SUN.z * t) > y + SUN.y * t + .15) lit = 0;
+  if (Math.hypot(x, z) > 16) for (let t = 4; lit && t < 120; t *= 1.25) if (height(x + SUN.x * t, z + SUN.z * t) > y + SUN.y * t + .15) lit = 0;
   for (const [cx, cz, size] of CRATERS) {
     const d = Math.hypot(x - cx, z - cz) / size;
     if (d > .9 && d < 2.5) ejecta = Math.max(ejecta, (1 - (d - .9) / 1.6) * (.5 + .5 * Math.sin(Math.atan2(z - cz, x - cx) * 11 + size)));
@@ -256,16 +257,14 @@ const regolith = bumpMaps(512, 2.5, ctx => {
   }
 }).normal;
 grain.wrapS = grain.wrapT = THREE.RepeatWrapping; grain.repeat.set(100, 100); regolith.repeat.set(50, 50);
-grain.anisotropy = regolith.anisotropy = renderer.capabilities.getMaxAnisotropy();
+grain.anisotropy = regolith.anisotropy = 4;
 const ground = new THREE.Mesh(groundGeo, new THREE.MeshStandardMaterial({ vertexColors: true, map: grain, normalMap: regolith, roughness: 1 }));
 ground.receiveShadow = true;
 
-const pad = new THREE.Mesh(new THREE.CircleGeometry(8, 48).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ transparent: true, depthWrite: false, roughness: 1,
-  map: canvasTexture(1024, 1024, ctx => {
-    ctx.strokeStyle = 'rgba(255,240,210,.5)'; ctx.translate(512, 512);
-    [[80, 6], [470, 4]].forEach(([r, width]) => { ctx.lineWidth = width; ctx.beginPath(); ctx.arc(0, 0, r, 0, 7); ctx.stroke(); });
-    for (let i = 0; i < 24; i++) { ctx.rotate(Math.PI / 12); ctx.beginPath(); ctx.moveTo(i % 6 ? 450 : 410, 0); ctx.lineTo(470, 0); ctx.stroke(); }
-  }) }));
+// Survey markings as thin geometry rather than a big transparent disc, which cost a full-screen blend for a few lines.
+const pad = new THREE.Mesh(mergeGeometries([new THREE.RingGeometry(1.2, 1.3, 48), new THREE.RingGeometry(7.31, 7.37, 96),
+  ...[...Array(24)].map((_, i) => { const from = i % 6 ? 7.03 : 6.4; return new THREE.PlaneGeometry(7.34 - from, .06).translate((7.34 + from) / 2, 0, 0).rotateZ(i * Math.PI / 12); })]).rotateX(-Math.PI / 2),
+  new THREE.MeshLambertMaterial({ color: 0xe6c79c }));
 pad.position.y = .01; pad.receiveShadow = true;
 
 const rock = new THREE.Object3D();
@@ -291,13 +290,14 @@ const rockSets = [0, 9, 18].map(seed => {
   return strew(new THREE.InstancedMesh(geo, rockMat, 14), .2, 1.3, 8, 40);
 });
 const pebbles = strew(new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), new THREE.MeshStandardMaterial({ color: 0xb07c54, roughness: 1, flatShading: true }), 600), .02, .1, 1.5, 22);
+pebbles.castShadow = false;
 // The Quest cannot afford the desktop shadow map and scatter density.
 function setQuality(light) {
   sunLight.shadow.mapSize.setScalar(light ? 1024 : 2048); sunLight.shadow.map?.dispose(); sunLight.shadow.map = null;
   pebbles.count = light ? 150 : 600; rockSets.forEach(set => set.count = light ? 6 : 14);
 }
 setQuality(false);
-scene.add(sunLight, stars, sun, planet, ground, pad);
+scene.add(sunLight, sandBounce(), stars, sun, planet, ground, pad);
 
 const carousel = new THREE.Group(); scene.add(carousel);
 const armor = bumpMaps(256, 3, ctx => {
@@ -308,7 +308,7 @@ const armor = bumpMaps(256, 3, ctx => {
   [52, 204].forEach(x => [52, 204].forEach(y => { ctx.beginPath(); ctx.arc(x, y, 5, 0, 7); ctx.fill(); }));
   ctx.fillStyle = '#c8c8c8'; ctx.fillRect(70, 62, 116, 60);
 });
-const armorMat = new THREE.MeshStandardMaterial({ color: 0xb4bac4, metalness: .85, roughness: .8, roughnessMap: armor.height, normalMap: armor.normal });
+const armorMat = new THREE.MeshStandardMaterial({ envMap, color: 0xb4bac4, metalness: .85, roughness: .8, roughnessMap: armor.height, normalMap: armor.normal });
 // Eight armour blocks around a glowing core: the light shows through the slits between them.
 const blockGeo = new RoundedBoxGeometry(.35, .35, .35, 2, .035);
 const CORNERS = [-1, 1].flatMap(x => [-1, 1].flatMap(y => [-1, 1].map(z => new THREE.Vector3(x, y, z).multiplyScalar(.225))));
@@ -355,6 +355,10 @@ function text(ctx, str, x, y, size, color = BONE, weight = 400) {
 const panelTex = canvasTexture(640, 400), panelCtx = panelTex.image.getContext('2d');
 const panel = sprite(panelTex);
 panel.position.set(0, 3.3, -4); panel.scale.set(3.2, 2, 1); scene.add(panel);
+
+// The clock has its own small texture so the big panel is not re-uploaded every second in VR.
+const clockTex = canvasTexture(256, 64), clockCtx = clockTex.image.getContext('2d'), clockFace = sprite(clockTex);
+clockFace.position.set(0, 3.01, -3.98); clockFace.scale.set(1.28, .32, 1); scene.add(clockFace);
 
 const bannerTex = canvasTexture(768, 256), bannerCtx = bannerTex.image.getContext('2d');
 const banner = sprite(bannerTex, { depthTest: false });
@@ -694,16 +698,24 @@ function show(state) { document.body.dataset.state = state; }
 
 function refresh() {
   const L = LEVELS[level], no = `Niveau ${level + 1} sur ${LEVELS.length}`;
-  $('hudNo').textContent = no; $('hudName').textContent = L.name; $('time').textContent = clock(seconds); $('shots').textContent = tirs(shots);
+  $('hudNo').textContent = no; $('hudName').textContent = L.name; $('shots').textContent = tirs(shots);
   [...$('dots').children].forEach((d, i) => d.classList.toggle('on', i < hits)); $('prev').disabled = !level; $('next').disabled = level === LEVELS.length - 1;
+  tick();
+  if (!renderer.xr.isPresenting) return;
   plate(panelCtx); text(panelCtx, no, 320, 66, 28); text(panelCtx, L.name, 320, 142, 72, AMBER, 700);
   for (let i = 0; i < HITS_PER_LEVEL; i++) {
     panelCtx.beginPath(); panelCtx.arc(320 + (i - (HITS_PER_LEVEL - 1) / 2) * 56, 204, 15, 0, 7);
     panelCtx.fillStyle = panelCtx.strokeStyle = AMBER; i < hits ? panelCtx.fill() : panelCtx.stroke();
   }
-  text(panelCtx, clock(seconds) + '   ' + tirs(shots), 320, 290, 38); text(panelCtx, status, 320, 346, 26, status === 'Raté' ? MISS : BONE);
+  text(panelCtx, tirs(shots), 320, 312, 30); text(panelCtx, status, 320, 350, 26, status === 'Raté' ? MISS : BONE);
   text(panelCtx, 'Joystick gauche ou droite : changer de niveau', 320, 382, 18);
   panelTex.needsUpdate = true;
+}
+
+function tick() {
+  $('time').textContent = clock(seconds);
+  if (!renderer.xr.isPresenting) return;
+  clockCtx.clearRect(0, 0, 256, 64); clockCtx.textAlign = 'center'; text(clockCtx, clock(seconds), 128, 46, 38); clockTex.needsUpdate = true;
 }
 
 function toast(miss) {
@@ -761,16 +773,24 @@ const softDot = canvasTexture(64, 64, ctx => {
   const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, '#fff'); g.addColorStop(1, 'rgba(255,255,255,0)');
   ctx.fillStyle = g; ctx.fillRect(0, 0, 64, 64);
 });
-const particles = [...Array(48)].map(() => {
-  const p = sprite(softDot, { depthWrite: false }); p.visible = false; p.userData = { velocity: new THREE.Vector3() }; scene.add(p); return p;
-});
+// All particles share one instanced draw. Premultiplied output lets additive sparks and alpha-blended dust mix in it.
+const particles = [...Array(64)].map(() => ({ position: new THREE.Vector3(), velocity: new THREE.Vector3(), color: new THREE.Color(), age: 1, life: 0 }));
+const sparkGeo = new THREE.InstancedBufferGeometry().copy(new THREE.PlaneGeometry(1, 1));
+const sparkAt = new THREE.InstancedBufferAttribute(new Float32Array(particles.length * 4), 4), sparkTint = new THREE.InstancedBufferAttribute(new Float32Array(particles.length * 4), 4);
+sparkGeo.setAttribute('at', sparkAt); sparkGeo.setAttribute('tint', sparkTint);
+const sparks = new THREE.Mesh(sparkGeo, new THREE.ShaderMaterial({
+  transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { map: { value: softDot } },
+  vertexShader: `attribute vec4 at, tint; varying vec4 vTint; varying vec2 vUv;
+    void main() { vTint = tint; vUv = uv; vec4 mv = modelViewMatrix * vec4(at.xyz, 1.); mv.xy += position.xy * at.w; gl_Position = projectionMatrix * mv; }`,
+  fragmentShader: 'uniform sampler2D map; varying vec4 vTint; varying vec2 vUv; void main() { gl_FragColor = vTint * texture2D(map, vUv).a; }',
+}));
+sparks.frustumCulled = false; scene.add(sparks);
 let nextParticle = 0;
 function emit(position, { color, size, life, grow = 0, gravity = 0, additive = false, opacity = 1, spread = 0, lift = 0, push }) {
-  const p = particles[nextParticle++ % particles.length], u = p.userData;
-  u.velocity.randomDirection().multiplyScalar(spread); u.velocity.y = Math.abs(u.velocity.y) + lift;
-  if (push) u.velocity.add(push);
-  Object.assign(u, { size, life, grow, gravity, opacity, age: 0 });
-  p.position.copy(position); p.material.color.set(color); p.material.blending = additive ? THREE.AdditiveBlending : THREE.NormalBlending; p.visible = true;
+  const p = particles[nextParticle++ % particles.length];
+  p.velocity.randomDirection().multiplyScalar(spread); p.velocity.y = Math.abs(p.velocity.y) + lift;
+  if (push) p.velocity.add(push);
+  p.position.copy(position); p.color.set(color).convertLinearToSRGB(); Object.assign(p, { size, life, grow, gravity, opacity, additive, age: 0 });
 }
 
 const slugGeo = new THREE.CylinderGeometry(.035, 0, 1, 8, 1, true).rotateX(Math.PI / 2).translate(0, 0, -.5);
@@ -797,9 +817,9 @@ function impact(point) {
   for (let i = 0; i < 8; i++) emit(point, { color: 0xffc680, size: .05, life: .45, gravity: GRAVITY, additive: true, spread: 3, lift: 2.5 });
 }
 
-const darkMat = new THREE.MeshStandardMaterial({ color: 0x1b1d21, metalness: .5, roughness: .55 }), gunMat = armorMat.clone();
+const darkMat = new THREE.MeshStandardMaterial({ envMap, color: 0x1b1d21, metalness: .5, roughness: .55 }), gunMat = armorMat.clone();
 gunMat.color.set(0x50555e); gunMat.metalness = .7;
-const spentMat = new THREE.MeshStandardMaterial({ color: 0x3a3d44, metalness: .8, roughness: .4, emissive: 0xff5a1f, emissiveIntensity: .5 });
+const spentMat = new THREE.MeshStandardMaterial({ envMap, color: 0x3a3d44, metalness: .8, roughness: .4, emissive: 0xff5a1f, emissiveIntensity: .5 });
 const box = (width, height, depth, x, y, z, tilt = 0) => new THREE.BoxGeometry(width, height, depth).rotateX(tilt).translate(x, y, z);
 const tube = (radius, length, x, y, z) => new THREE.CylinderGeometry(radius, radius, length, 12).rotateX(Math.PI / 2).translate(x, y, z);
 const cellGeo = tube(.018, .09, 0, 0, 0);
@@ -838,9 +858,9 @@ function animateWeapon(weapon, dt, dim) {
 // The desktop weapon lives in its own scene drawn after a depth clear, so it never clips into cubes or the ground.
 const viewScene = new THREE.Scene(), holder = new THREE.Group(), view = makeWeapon();
 // A faint visor glow keeps the shaded side of the weapon readable.
-const viewFill = new THREE.DirectionalLight(0x9fe3ff, 1.2), viewSun = new THREE.DirectionalLight(0xfff2dd, 9), viewFlash = new THREE.PointLight(0xffc680, 0, 3), flashLight = new THREE.PointLight(0xffc680, 0, 12);
+const viewFill = new THREE.DirectionalLight(0x9fe3ff), viewSun = new THREE.DirectionalLight(0xfff2dd), viewBounce = sandBounce(), VIEW_LIGHTS = [[viewSun, 9], [viewFill, 1.2], [viewBounce, 2.5]], viewFlash = new THREE.PointLight(0xffc680, 0, 3), flashLight = new THREE.PointLight(0xffc680, 0, 12);
 viewSun.position.copy(SUN); viewFlash.position.z = .15; view.muzzle.add(viewFlash);
-viewScene.environment = scene.environment; viewFill.position.set(-1, .6, 1); holder.add(view.group, viewFill, viewFill.target); viewScene.add(viewSun, holder); scene.add(flashLight); cam.userData.weapon = view; view.group.scale.setScalar(.8);
+viewFill.position.set(-1, .6, 1); holder.add(view.group, viewFill, viewFill.target); viewScene.add(viewSun, viewBounce, holder); scene.add(flashLight); cam.userData.weapon = view; view.group.scale.setScalar(.8);
 let flashAge = 1, lagYaw = 0, lagPitch = 0, lastYaw = 0, lastPitch = 0;
 
 // A hit shatters the cube into its eight armour blocks plus shards and hot fragments. One fixed pool: a second blast reuses it.
@@ -887,6 +907,7 @@ const shieldMat = new THREE.ShaderMaterial({
 });
 shieldMat.uniforms.hex.value.wrapS = shieldMat.uniforms.hex.value.wrapT = THREE.RepeatWrapping;
 const shield = new THREE.Mesh(new THREE.SphereGeometry(.64, 24, 16), shieldMat), UP = new THREE.Vector3(0, 1, 0);
+scene.add(shield);
 function deflect(cube, point, incoming) {
   const bounce = incoming.clone().reflect(w.randomDirection().multiplyScalar(.6).sub(incoming).normalize());
   cube.add(shield); shieldMat.uniforms.impact.value.copy(cube.worldToLocal(w.copy(point))).normalize(); shieldMat.uniforms.age.value = 0;
@@ -979,13 +1000,13 @@ renderer.setAnimationLoop(ms => {
   for (const source of renderer.xr.getSession()?.inputSources ?? []) { const x = source.gamepad?.axes[2] ?? 0; if (Math.abs(x) > .7) flick = Math.sign(x); }
   if (flick && !stickHeld) switchLevel(flick);
   stickHeld = !!flick;
-  veilAmount = closed ? Math.min(veilAmount + dt * 6, 1) : Math.max(veilAmount - dt * 2, 0); veil.material.opacity = veilAmount;
+  veilAmount = closed ? Math.min(veilAmount + dt * 6, 1) : Math.max(veilAmount - dt * 2, 0); veil.material.opacity = veilAmount; veil.visible = ear.visible = veilAmount > 0;
   cam.getWorldPosition(head); veil.position.copy(head); cam.getWorldQuaternion(q);
   bannerTime = Math.max(bannerTime - dt, 0); banner.visible = bannerTime > 0; banner.material.opacity = Math.min(bannerTime, 1);
   banner.position.set(0, .35, -2).applyQuaternion(q).add(head);
   ear.position.set(0, 0, -2).applyQuaternion(q).add(head); ear.material.opacity = veilAmount * .8; ear.scale.setScalar(.34 + Math.sin(ms / 240) * .03);
   shield.visible = (shieldMat.uniforms.age.value += dt) < 1;
-  blastAge += dt; shock.material.opacity = Math.max(1 - blastAge / .45, 0); shock.scale.setScalar(.5 + blastAge * 11); hotMat.emissiveIntensity = 4 * Math.exp(-blastAge * 1.2);
+  blastAge += dt; shock.visible = blastAge < .45; shock.material.opacity = 1 - blastAge / .45; shock.scale.setScalar(.5 + blastAge * 11); hotMat.emissiveIntensity = 4 * Math.exp(-blastAge * 1.2);
   const shrink = 1 - smooth(blastAge, 3.5, 4.5);
   debris.forEach(set => {
     if (!(set.visible = shrink > 0)) return;
@@ -1010,22 +1031,24 @@ renderer.setAnimationLoop(ms => {
     underglow.setColorAt(i, sand.setRGB(1 + m * 2, .46 * (1 - m), .06 * (1 - m)).multiplyScalar(.4 * back / (1 + w.y)));
   });
   underglow.count = cubes.length; underglow.instanceMatrix.needsUpdate = underglow.instanceColor.needsUpdate = true;
-  panel.visible = renderer.xr.isPresenting;
+  panel.visible = renderer.xr.isPresenting; clockFace.visible = panel.visible && !finished;
   const dim = 1 - veilAmount;
   flashAge += dt; flashLight.intensity = 25 * Math.max(1 - flashAge / .08, 0); viewFlash.intensity = flashLight.intensity * .1;
-  viewSun.intensity = 9 * dim; viewFill.intensity = 1.2 * dim; gunMat.envMapIntensity = darkMat.envMapIntensity = dim;
+  VIEW_LIGHTS.forEach(([light, intensity]) => light.intensity = intensity * dim); gunMat.envMapIntensity = darkMat.envMapIntensity = dim;
   lagYaw = (lagYaw + cam.rotation.y - lastYaw) * Math.exp(-dt * 9); lagPitch = (lagPitch + cam.rotation.x - lastPitch) * Math.exp(-dt * 9);
   lastYaw = cam.rotation.y; lastPitch = cam.rotation.x;
   holder.position.copy(head); holder.quaternion.copy(q);
   view.group.position.set(.15 + Math.sin(ms / 1100) * .004, -.15 + Math.sin(ms / 550) * .004, -.42);
   view.group.rotation.set(THREE.MathUtils.clamp(-lagPitch, -.12, .12), .05 + THREE.MathUtils.clamp(-lagYaw, -.15, .15), 0);
   weapons.forEach(weapon => animateWeapon(weapon, dt, dim));
-  particles.forEach(p => {
-    const u = p.userData;
-    if (!p.visible || (u.age += dt) > u.life) { p.visible = false; return; }
-    u.velocity.y -= u.gravity * dt; p.position.addScaledVector(u.velocity, dt);
-    p.scale.setScalar(u.size * (1 + u.grow * u.age)); p.material.opacity = u.opacity * (1 - u.age / u.life);
+  sparks.visible = false;
+  particles.forEach((p, i) => {
+    const alive = (p.age += dt) < p.life, fade = alive ? p.opacity * (1 - p.age / p.life) : 0;
+    if (alive) { sparks.visible = true; p.velocity.y -= p.gravity * dt; p.position.addScaledVector(p.velocity, dt); }
+    sparkAt.setXYZW(i, p.position.x, p.position.y, p.position.z, alive ? p.size * (1 + p.grow * p.age) : 0);
+    sparkTint.setXYZW(i, p.color.r * fade, p.color.g * fade, p.color.b * fade, p.additive ? 0 : fade);
   });
+  sparkAt.needsUpdate = sparkTint.needsUpdate = true;
   slugs.forEach(slug => {
     if (!slug.visible) return;
     const u = slug.userData, step = Math.min(SLUG_SPEED * dt, u.left);
@@ -1041,7 +1064,7 @@ renderer.setAnimationLoop(ms => {
   scorches.forEach(mark => { mark.material.opacity = Math.max(mark.material.opacity - dt / 8, 0); mark.visible = mark.material.opacity > 0; });
   const spin = finished ? .05 : LEVELS[level].spin;
   if (spin) carousel.rotation.y += dt * spin;
-  if (!finished) { const s = Math.floor((performance.now() - levelStart) / 1000); if (s !== seconds) { seconds = s; refresh(); } }
+  if (!finished) { const s = Math.floor((performance.now() - levelStart) / 1000); if (s !== seconds) { seconds = s; tick(); } }
   if (ac) {
     setPannerPosition(sources.target, targetPosition());
     setPannerPosition(sources.decoy, cubes[decoy].getWorldPosition(w));
@@ -1078,13 +1101,16 @@ $('levels').onclick = e => {
 $('prev').onclick = $('next').onclick = e => { e.target.blur(); switchLevel(e.target.id === 'prev' ? -1 : 1); grabMouse(); };
 $('again').onclick = () => { startGame(firstLevel); grabMouse(); };
 $('back').onclick = $('quit').onclick = toMenu;
-renderer.xr.addEventListener('sessionstart', () => setQuality(true));
+renderer.xr.addEventListener('sessionstart', () => { setQuality(true); renderer.xr.getSession().updateTargetFrameRate?.(72)?.catch(() => {}); refresh(); });
 renderer.xr.addEventListener('sessionend', () => { setQuality(false); cam.position.set(0, 1.6, 0); cam.rotation.set(0, 0, 0); toMenu(); });
 
 $('title').innerHTML = [...'Tir à\nl\'oreille'].map((ch, i, all) => ch === '\n' ? '<br>' : `<span style="--k:${i / (all.length - 1)}">${ch}</span>`).join('');
 $('dots').innerHTML = '<i></i>'.repeat(HITS_PER_LEVEL);
 buildCubes(LEVELS[0].layout);
 toMenu();
+// Link every effect's shader behind the menu, so the first shot and the first hit do not stall a frame.
+const dormant = [...debris, ...slugs, ...casings, ...scorches, sparks, shock, shield, banner, ear, veil, panel, clockFace].filter(o => !o.visible);
+dormant.forEach(o => o.visible = true); renderer.compile(scene, cam); renderer.compile(viewScene, cam); renderer.render(scene, cam); dormant.forEach(o => o.visible = false);
 </script>
 </body>
 </html>
