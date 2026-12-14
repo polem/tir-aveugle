@@ -678,7 +678,7 @@ const sfx = {
 };
 
 // ---------- Game ----------
-let level = 0, firstLevel = 0, target = 0, decoy = 1, hits = 0, shots = 0, levelStart = 0, seconds = 0, status = '', finished = true, results = [];
+let generation = 0, level = 0, firstLevel = 0, target = 0, decoy = 1, hits = 0, shots = 0, levelStart = 0, seconds = 0, status = '', finished = true, results = [];
 const v = new THREE.Vector3();
 function targetPosition() { return cubes[target].getWorldPosition(v); }
 
@@ -732,10 +732,10 @@ function renderMenu() {
   }).join('');
 }
 
-function toMenu() { finished = true; results = []; bannerTime = 0; document.exitPointerLock(); renderMenu(); show('menu'); }
+function toMenu() { generation++; finished = true; results = []; bannerTime = 0; document.exitPointerLock(); renderMenu(); show('menu'); }
 
 function startLevel(i) {
-  level = i; hits = shots = seconds = 0; levelStart = performance.now(); status = LEVELS[i].hint;
+  generation++; level = i; hits = shots = seconds = 0; levelStart = performance.now(); status = LEVELS[i].hint;
   buildCubes(LEVELS[i].layout); target = -1; pickTarget();
   announce('Niveau ' + (i + 1), LEVELS[i].name, LEVELS[i].hint); refresh();
 }
@@ -782,7 +782,7 @@ const slugs = [...Array(4)].map(() => {
 let nextSlug = 0;
 function launch(from, to, onArrive) {
   const slug = slugs[nextSlug++ % slugs.length];
-  slug.position.copy(from); slug.lookAt(to); slug.userData = { onArrive, left: from.distanceTo(to), flown: 0 }; slug.visible = true;
+  slug.position.copy(from); slug.lookAt(to); slug.userData = { onArrive, generation, left: from.distanceTo(to), flown: 0 }; slug.visible = true;
 }
 
 const scorches = [...Array(6)].map(() => {
@@ -898,8 +898,9 @@ function deflect(cube, point, incoming) {
 
 const origin = new THREE.Vector3(), dir = new THREE.Vector3(), q = new THREE.Quaternion(), w = new THREE.Vector3();
 function shoot(obj) {
-  if (!ac) return;
+  if (!ac || !bank.ambience) return;
   if (finished) { if (bannerTime > 0 || !results.length) return; startGame(firstLevel); return; }
+  if (hits === HITS_PER_LEVEL) return;
   obj.getWorldPosition(origin); obj.getWorldQuaternion(q); dir.set(0, 0, -1).applyQuaternion(q);
   shots++; sfx.shot();
   const weapon = obj.userData.weapon, muzzle = weapon.muzzle.getWorldPosition(new THREE.Vector3());
@@ -914,17 +915,16 @@ function shoot(obj) {
 
   if (hit) {
     const cube = cubes[target], count = ++hits, orientation = cube.getWorldQuaternion(new THREE.Quaternion());
-    launch(muzzle, pos, () => { explode(pos, orientation); cube.userData.gone = 0; sfx.hit(pos, count); });
-    if (hits === HITS_PER_LEVEL) { finishLevel(); return; }
+    launch(muzzle, pos, () => { explode(pos, orientation); cube.userData.gone = 0; sfx.hit(pos, count); if (count === HITS_PER_LEVEL) finishLevel(); });
   } else {
     const blocker = cubes[best], center = blocker.getWorldPosition(new THREE.Vector3());
     if (best !== target && blocker.visible && bestAngle < Math.atan2(.55, center.distanceTo(origin))) {
       const incoming = center.clone().sub(muzzle).normalize(), point = center.addScaledVector(incoming, -.64);
       launch(muzzle, point, () => deflect(blocker, point, incoming));
     } else {
-      const reach = -origin.y / dir.y, ground = dir.y < -.02 ? origin.clone().addScaledVector(dir, Math.min(reach, 40)) : null;
-      if (ground && reach < 40) ground.y = height(ground.x, ground.z);
-      launch(muzzle, ground ?? origin.clone().addScaledVector(dir, 80), ground && (() => { sfx.ground(ground); if (reach < 40) impact(ground); }));
+      const reach = -origin.y / dir.y, ground = dir.y < -.02 && reach < 40 ? origin.clone().addScaledVector(dir, reach) : null;
+      if (ground) ground.y = height(ground.x, ground.z);
+      launch(muzzle, ground ?? origin.clone().addScaledVector(dir, 80), ground && (() => { sfx.ground(ground); impact(ground); }));
     }
     sfx.miss(pos); missCube = cubes[target]; missGlow = 1;
   }
@@ -944,7 +944,7 @@ const hands = [0, 1].map(i => {
   return c;
 });
 const weapons = [view, ...hands.map(c => c.userData.weapon)];
-const dom = renderer.domElement; let dragged = 0;
+const dom = renderer.domElement; let dragged = 0, dragAim = false;
 dom.addEventListener('pointerdown', e => { dragged = 0; if (!document.pointerLockElement) dom.setPointerCapture(e.pointerId); });
 dom.addEventListener('pointermove', e => {
   if (renderer.xr.isPresenting || (document.pointerLockElement !== dom && !dom.hasPointerCapture(e.pointerId))) return;
@@ -953,18 +953,20 @@ dom.addEventListener('pointermove', e => {
 });
 dom.addEventListener('pointerup', () => {
   if (renderer.xr.isPresenting || !ac) return;
-  // The very first click only grabs the mouse.
-  if (document.pointerLockElement === dom || (dom.dataset.seen && dragged < 6)) shoot(cam);
-  dom.dataset.seen = 1;
-  if (!document.pointerLockElement) grabMouse();
+  // Without the pointer lock a click only grabs the mouse, unless the player aims by dragging (lock refused or unavailable).
+  const locked = document.pointerLockElement === dom;
+  if (locked || (dragAim && dragged < 6)) shoot(cam);
+  if (dragged >= 6) dragAim = !locked; else if (!locked && !dragAim) grabMouse();
 });
 function grabMouse() { const p = dom.requestPointerLock(); if (p && p.catch) p.catch(() => {}); }
 addEventListener('keydown', e => {
   if (e.code === 'Space' && !finished) { e.preventDefault(); eyesKey = true; }
+  if (e.repeat) return;
   if (e.code === 'ArrowLeft') switchLevel(-1);
   if (e.code === 'ArrowRight') switchLevel(1);
 });
 addEventListener('keyup', e => { if (e.code === 'Space') eyesKey = false; });
+addEventListener('blur', () => eyesKey = false);
 
 // ---------- Loop ----------
 const head = new THREE.Vector3(), forward = new THREE.Vector3(), up = new THREE.Vector3(); let last = 0;
@@ -1028,7 +1030,7 @@ renderer.setAnimationLoop(ms => {
     if (!slug.visible) return;
     const u = slug.userData, step = Math.min(SLUG_SPEED * dt, u.left);
     slug.translateZ(step); u.left -= step; u.flown += step; slug.scale.z = Math.min(u.flown, 5) + .01;
-    if (u.left <= 0) { slug.visible = false; u.onArrive?.(); }
+    if (u.left <= 0) { slug.visible = false; if (u.generation === generation) u.onArrive?.(); }
   });
   casings.forEach(casing => {
     if (!casing.visible) return;
@@ -1070,14 +1072,14 @@ $('levels').onclick = e => {
   const b = e.target.closest('button');
   if (!b) return;
   startGame(+b.dataset.level);
-  if (xrSupported) navigator.xr.requestSession('immersive-vr', { optionalFeatures: ['local-floor'] }).then(s => renderer.xr.setSession(s));
-  else grabMouse();
+  grabMouse();
+  if (xrSupported) navigator.xr.requestSession('immersive-vr', { optionalFeatures: ['local-floor'] }).then(s => renderer.xr.setSession(s)).catch(() => {});
 };
 $('prev').onclick = $('next').onclick = e => { e.target.blur(); switchLevel(e.target.id === 'prev' ? -1 : 1); grabMouse(); };
 $('again').onclick = () => { startGame(firstLevel); grabMouse(); };
 $('back').onclick = $('quit').onclick = toMenu;
 renderer.xr.addEventListener('sessionstart', () => setQuality(true));
-renderer.xr.addEventListener('sessionend', () => { setQuality(false); toMenu(); });
+renderer.xr.addEventListener('sessionend', () => { setQuality(false); cam.position.set(0, 1.6, 0); cam.rotation.set(0, 0, 0); toMenu(); });
 
 $('title').innerHTML = [...'Tir à\nl\'oreille'].map((ch, i, all) => ch === '\n' ? '<br>' : `<span style="--k:${i / (all.length - 1)}">${ch}</span>`).join('');
 $('dots').innerHTML = '<i></i>'.repeat(HITS_PER_LEVEL);
