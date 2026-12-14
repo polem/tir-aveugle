@@ -542,7 +542,7 @@ const TRACKS = [
     mix: { pads: .3, drone: .5, sheen: .2, air: .4, clap: .6, echo: .6, clang: .3 } },
   { name: 'Industriel', padLine: [0, 1, 0, -6, 0, 1, -2, -1], padVoicing: [6, 0, 6, 1], bpm: 122, swing: .1, root: 33, kick: 'iron', hat: 'crushHat', kicks: FOUR, hats: HOUSE_HATS, pulse: 3,
     seq: [0, 12, 1, 12, 0, 13], voice: 'sawtooth', env: 2000, q: .8, drive: 4, ring: 619, air: 2093, stab: 'stab', stabSteps: [3], stabEvery: 2,
-    clangSteps: [7, 13], mix: { clang: 1.8, rumble: 1.4, sheen: 1.5, open: .6 } },
+    clangSteps: [7, 13], mix: { clang: 1.8, rumble: .25, sheen: 1.5, open: .6 } },
 ];
 const track = () => TRACKS[level], transpose = () => 2 ** ((track().root - ROOT) / 12), mixOf = key => track().mix?.[key] ?? 1;
 // Counter-bassline: a discreet four-bar support under the track, long notes on the off-beats, mostly the root.
@@ -863,11 +863,11 @@ const SOUNDS = {
     osc(ctx, shaper(ctx, o, 1.4), { f: 72, to: 45, glide: .06, peak: 1, attack: .002, decay: 1 });
     hiss(ctx, o, { type: 'highpass', f: 2200, peak: .3, decay: .005 });
   },
-  // Industrial: a short, crushed and over-driven kick with a metal knock, and a crushed hat.
+  // Industrial: a short, hard-driven kick with a little bit-crush grit, and a crushed hat.
   iron(ctx, o) {
-    const d = crush(ctx, shaper(ctx, o, 6), 6);
-    osc(ctx, d, { f: 170, to: 50, glide: .04, peak: 1, attack: .001, decay: .32 });
-    hiss(ctx, d, { type: 'bandpass', f: 900, q: .6, peak: .6, decay: .05 });
+    const d = crush(ctx, shaper(ctx, o, 3.5), 9);
+    osc(ctx, d, { f: 160, to: 50, glide: .04, peak: 1, attack: .001, decay: .32 });
+    hiss(ctx, o, { type: 'highpass', f: 3200, peak: .2, decay: .006 });
   },
   crushHat(ctx, o) { hiss(ctx, crush(ctx, o, 4), { type: 'highpass', f: 6000, peak: .7, decay: .05 }); },
   // Ambient: a glassy two-note bell (inharmonic partials). Minimal and electro: a short organ blip.
