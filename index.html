@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Tir à l'oreille</title>
 <!-- Surface textures: photo scans from Poly Haven (https://polyhaven.com), licensed CC0 1.0, hosted in textures/:
-     gravelly_sand, cliff_side, dark_rock_02, mud_cracked_dry_03, snow_02, damp_sand, coral_ground_02, damaged_concrete_floor, metal_plate. -->
+     gravelly_sand, cliff_side, dark_rock_02, mud_cracked_dry_03, snow_02, damp_sand, coral_ground_02, damaged_concrete_floor, metal_plate, metal_plate_02. -->
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,200..800&display=swap">
 <style>
@@ -794,7 +794,7 @@ const brushed = bumpMaps(512, .8, ctx => {
 Object.values(brushed).forEach(map => map.repeat.set(3, 2));
 // Training drones: a plain dark metal sphere split at the equator, its inner core glowing through the slit.
 const HULL = .34;
-const hullMat = new THREE.MeshStandardMaterial({ envMap, color: 0x5a6068, metalness: .75, roughness: .6, roughnessMap: brushed.relief, normalMap: brushed.normal, normalScale: new THREE.Vector2(.35, .35), emissive: 0x1a1d22, side: THREE.DoubleSide });
+const hullMat = new THREE.MeshStandardMaterial({ envMap, color: 0x5a6068, metalness: .75, roughness: .6, map: white, metalnessMap: white, roughnessMap: brushed.relief, normalMap: brushed.normal, normalScale: new THREE.Vector2(.35, .35), emissive: 0x1a1d22, side: THREE.DoubleSide });
 // A partial sphere keeps the UVs of the whole one.
 function hullCap(from, to, segments = 32, sweep = Math.PI * 2) {
   const geo = new THREE.SphereGeometry(HULL, segments, 12, 0, sweep, from, to - from), uv = geo.attributes.uv;
@@ -1710,7 +1710,19 @@ function tumble(bit, dt) {
   bit.position.y = floor; bit.velocity.multiplyScalar(.65).y *= -.6; bit.rate *= .5;
 }
 
-const darkMat = new THREE.MeshStandardMaterial({ envMap, color: 0x1b1d21, metalness: .5, roughness: .55 }), gunMat = new THREE.MeshStandardMaterial({ envMap, color: 0x50555e, metalness: .7, roughness: .8, roughnessMap: armor.relief, normalMap: armor.normal });
+const darkMat = new THREE.MeshStandardMaterial({ envMap, color: 0x1b1d21, metalness: .5, roughness: .55, map: white, metalnessMap: white, roughnessMap: white, normalMap: armor.normal });
+const gunMat = new THREE.MeshStandardMaterial({ envMap, color: 0x50555e, metalness: .7, roughness: .8, map: white, metalnessMap: white, roughnessMap: armor.relief, normalMap: armor.normal });
+// Worn plate steel for the weapon and the drone hulls, in every world and so loaded once and kept. The procedural maps above stay if it fails.
+Promise.all(PARTS.deck.slice(0, lean ? -1 : 3).map(kind => photo('metal_plate_02', kind))).then(maps => {
+  const gain = gainOf(maps[0].image), level = (gain.r + gain.g + gain.b) / 3;
+  // The weapon's faces are a few centimetres wide: they read less than one plate of the tile, on copies sharing the upload.
+  const close = maps.map(map => { const copy = map.clone(); copy.repeat.setScalar(.24); copy.needsUpdate = true; return copy; });
+  maps[0].repeat.set(2, 1); maps[1].repeat.set(2, 1); maps[2]?.repeat.set(2, 1);
+  for (const [metal, [map, normalMap, arm]] of [[hullMat, maps], [gunMat, close], [darkMat, close]]) {
+    metal.map = map; metal.normalMap = normalMap; metal.normalScale.setScalar(.8); metal.color.multiplyScalar(level);
+    if (arm) metal.roughnessMap = metal.metalnessMap = arm;
+  }
+}, () => {});
 const spentMat = new THREE.MeshStandardMaterial({ envMap, color: 0x3a3d44, metalness: .8, roughness: .4, emissive: 0xff5a1f, emissiveIntensity: .5 });
 const box = (width, height, depth, x, y, z, tilt = 0) => new THREE.BoxGeometry(width, height, depth).rotateX(tilt).translate(x, y, z);
 const tube = (radius, length, x, y, z) => new THREE.CylinderGeometry(radius, radius, length, 12).rotateX(Math.PI / 2).translate(x, y, z);
