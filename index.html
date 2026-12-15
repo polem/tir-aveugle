@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Tir à l'oreille</title>
-<!-- Surface textures: photo scans from Poly Haven (https://polyhaven.com), licensed CC0 1.0, fetched from dl.polyhaven.org at run time:
+<!-- Surface textures: photo scans from Poly Haven (https://polyhaven.com), licensed CC0 1.0, hosted in textures/:
      gravelly_sand, cliff_side, dark_rock_02, mud_cracked_dry_03, snow_02, damp_sand, coral_ground_02, damaged_concrete_floor, metal_plate. -->
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,200..800&display=swap">
@@ -400,7 +400,7 @@ function gainOf(image) {
 }
 const white = canvasTexture(1, 1, ctx => { ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, 1, 1); }, THREE.NoColorSpace);
 const PLAIN = { map: grain, normalMap: regolith, arm: white, gain: gainOf(grain.image) };
-const PHOTOS = 'https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/', photos = {};
+const PHOTOS = 'textures/', photos = {};
 const photo = (slug, kind) => photos[slug + kind] ??= new THREE.ImageLoader().loadAsync(`${PHOTOS}${slug}/${slug}_${kind}_1k.jpg`).then(image => {
   const map = lean ? canvasTexture(512, 512, ctx => ctx.drawImage(image, 0, 0, 512, 512)) : new THREE.Texture(image);
   map.colorSpace = kind === 'diff' ? THREE.SRGBColorSpace : THREE.NoColorSpace; map.wrapS = map.wrapT = THREE.RepeatWrapping; map.anisotropy = ANISOTROPY; map.needsUpdate = true;
