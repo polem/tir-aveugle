@@ -940,7 +940,7 @@ const ear = sprite(canvasTexture(256, 256, ctx => [40, 78, 116].forEach((r, i) =
 })), { opacity: 0, depthTest: false });
 ear.renderOrder = 20; scene.add(ear);
 // With the eyes closed, only an orientation grid shows through the veil: a polar floor grid fading with distance and a
-// graduated horizon named after the starting direction. No cube, no scenery. Painted textures keep the lines crisp and glowing.
+// graduated horizon, its long tick on the starting direction. No cube, no scenery. Painted textures keep the lines crisp and glowing.
 const guide = (() => {
   const CYAN = 'rgba(159,227,255,', TAU = Math.PI * 2, group = new THREE.Group();
   const layer = (geo, map, place) => {
@@ -961,7 +961,6 @@ const guide = (() => {
     ctx.fillStyle = fade; ctx.fillRect(-512, -512, 1024, 1024);
   });
   layer(new THREE.CircleGeometry(R, 96), floor, mesh => { mesh.rotation.x = -Math.PI / 2; mesh.position.y = .01; });
-  // Labels sit beside their tick, clear of the ear marker drawn on the starting direction.
   // Canvas x runs clockwise from the starting direction; the mirrored repeat turns the cylinder's counter-clockwise u around.
   const W = 4096, H = 160, band = canvasTexture(W, H, ctx => {
     ctx.shadowColor = CYAN + '1)'; ctx.shadowBlur = 8; ctx.fillStyle = CYAN + '1)';
@@ -970,8 +969,6 @@ const guide = (() => {
       const x = k * W / 72, h = k === 0 ? 70 : k % 18 === 0 ? 44 : k % 6 === 0 ? 26 : 12, w = k % 6 === 0 ? 4 : 2;
       ctx.fillRect(x - w / 2, 99 - h / 2, w, h); if (k === 0) ctx.fillRect(W - w / 2, 99 - h / 2, w, h);
     }
-    ctx.font = `600 28px ${FONT}`; ctx.textAlign = 'left';
-    ['Devant', 'Droite', 'Derrière', 'Gauche'].forEach((name, i) => ctx.fillText(name, i * W / 4 + 64, 80));
   });
   band.wrapS = THREE.RepeatWrapping; band.repeat.x = -1;
   layer(new THREE.CylinderGeometry(9, 9, 1.2, 128, 1, true, Math.PI), band, mesh => mesh.position.y = 1.6 + 1.2 * (.5 - 99 / H));
