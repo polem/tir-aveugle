@@ -42,6 +42,11 @@ ol button:hover,ol button:focus-visible{background:linear-gradient(90deg,rgba(25
 ol b{font-size:1.9rem;font-weight:200;line-height:1;text-align:center;color:var(--amber)}
 ol strong{display:block;font-size:1.15rem;line-height:1.2}
 ol small{font-size:.82rem;opacity:.7}
+.rank{display:inline-block;margin-top:.2em;padding:0 .55em;border-radius:999px;font-size:.72rem;font-weight:700;color:#111}
+.combo{color:var(--amber)}
+.rank.or{background:#ffc93c}.rank.argent{background:#cdd3db}.rank.bronze{background:#c47b46}
+#ping{display:none;position:absolute;left:calc(50% + 7em);bottom:calc(122px + env(safe-area-inset-bottom));pointer-events:auto;padding:1.1em 1.3em;border:1px solid var(--sound);border-radius:999px;background:rgba(0,0,0,.55);color:var(--sound);font-weight:700;touch-action:none}
+@media (pointer:coarse){.sonar #ping{display:block}}
 ol em{font-style:normal;font-size:.82rem;line-height:1.25;text-align:right;font-variant-numeric:tabular-nums}
 @media (max-width:820px){#menu{grid-template-columns:1fr;align-items:start}h1{font-size:clamp(2.4rem,9vw,8.5rem)}}
 
@@ -126,6 +131,7 @@ td:last-child{width:5em;font-size:.82rem;color:var(--amber)}
 <p id="state"><span class="open"><kbd>Espace</kbd> maintenu pour fermer les yeux</span><span class="shut">Yeux fermés, vous écoutez</span></p>
 <button id="eyes">Fermer les yeux</button>
 <button id="gyro"></button>
+<button id="ping">Ping</button>
 <button id="quit">Menu</button>
 <button id="music"></button>
 </div>
@@ -159,7 +165,7 @@ const LEVELS = [
   { name: 'Horizon', hint: 'Tout est à hauteur de tête', tol: 21, layout: ring(8, [5], [1.6]) },
   { name: 'Hauteurs', hint: 'En haut, au milieu, en bas. Aigu = en haut', tol: 18, pitchCue: true, layout: ring(8, [3.5], MIXED_HEIGHTS) },
   { name: 'Fuyante', hint: 'La cible se déplace pendant que vous écoutez', tol: 18, drift: true, layout: ring(8, [3.5], MIXED_HEIGHTS) },
-  { name: 'Sonar', hint: 'Aucun drone ne joue : écoutez l’écho de votre sonar', tol: 16, sonar: true, layout: ring(10, [2.5, 6.5], [1.6, 1, 2.2]) },
+  { name: 'Sonar', hint: 'Yeux fermés, envoyez un ping (S, clic droit, bouton) : l’écho vient du drone', tol: 16, sonar: true, layout: ring(10, [2.5, 6.5], [1.6, 1, 2.2]) },
   { name: 'Carrousel', hint: 'Les drones tournent autour de vous', tol: 18, spin: .25, layout: ring(8, [4.5], [1.6]) },
   { name: 'Leurre', hint: 'Un faux drone joue la cymbale à contretemps', tol: 18, decoy: true, layout: ring(8, [4], [1.6]) },
   { name: 'Déconstruction', hint: 'Chaque drone touché retire une couche du morceau', tol: 15, strip: true, spin: .15, decoy: true, layout: ring(12, [3, 5.5], MIXED_HEIGHTS) },
@@ -216,7 +222,11 @@ const DIFFICULTIES = {
 let difficulty = localStorage.getItem('tir-aveugle.difficulty') ?? 'normal';
 const settings = () => DIFFICULTIES[difficulty];
 // Records are kept per difficulty; Difficile keeps the original keys.
-const bestKey = i => 'tir-aveugle.best.' + i + (difficulty === 'hard' ? '' : '.' + difficulty);
+// Records hold the best score; the old time records are not comparable and are left behind.
+const bestKey = i => `tir-aveugle.score.${difficulty}.${i}`;
+const RANKS = [['or', 'Or', 1300], ['argent', 'Argent', 900], ['bronze', 'Bronze', 0]];
+const rankOf = points => RANKS.find(([, , min]) => points >= min);
+const pill = points => { const [key, name] = rankOf(points); return `<span class="rank ${key}">${name}</span>`; };
 const bestOf = i => JSON.parse(localStorage.getItem(bestKey(i)) || 'null');
 const AMBER = '#ffb547', BONE = '#efe6d3', MISS = '#ff6b5e', FONT = '"Bricolage Grotesque", system-ui, sans-serif';
 
@@ -1061,12 +1071,6 @@ function playStep(i, t, sixteenth) {
     if (!finished && settings().eighths && !LEVELS[level].sonar) trigger(kicker, sources.target, t, .5, beatRate() * rate);
     if (!finished && LEVELS[level].decoy) trigger(bank.ride, sources.decoy, t, .8);
   }
-  // Sonar: every half bar a ping leaves the player; the target answers with an echo delayed by its distance (sound slowed
-  // fourfold so the delay is audible) and spatialised from where it is.
-  if (!finished && LEVELS[level].sonar && bar % 8 === 0) {
-    trigger(bank.ping, beaconBus, t, .35);
-    trigger(bank.ping, sources.target, t + 2 * targetPosition().distanceTo(head) / 86, 1, .97);
-  }
   const pulse = section.pulse && (tr.pulse ?? section.pulse);
   if (pulse && i % pulse === 0) {
     const n = tr.seq[(i / pulse) % tr.seq.length];
@@ -1307,11 +1311,7 @@ const SOUNDS = {
     [0, .08, .16].forEach(t => [41, 43.5].forEach(f => osc(ctx, buzz, { type: 'sawtooth', f, t, peak: .3, attack: .004, decay: .06 })));
     hiss(ctx, o, { type: 'lowpass', f: 700, to: 120, peak: .15, decay: .3 });
   },
-  // Sonar ping from where the target really was, so each miss teaches its direction.
-  reveal(ctx, o) {
-    hiss(ctx, o, { type: 'bandpass', f: 2200, q: 1.2, peak: .35, decay: .012 });
-    osc(ctx, comb(ctx, o, { delay: .0061, feedback: .55 }), { f: 520, to: 430, glide: .35, peak: .5, decay: .7 });
-  },
+
   // Riser into a distorted low brass hit with a metallic slam.
   levelUp(ctx, o) {
     hiss(ctx, o, { channels: 2, type: 'bandpass', f: 250, to: 6000, glide: .8, q: 1.5, peak: .3, attack: .75, decay: .12 });
@@ -1381,9 +1381,9 @@ const variants = (n, seconds, channels, build) => Promise.all([...Array(n)].map(
 
 const bank = {};
 const bankReady = (async () => {
-  [bank.shot, bank.hitImpact, bank.ground, bank.deflect, bank.denied, bank.reveal, bank.levelUp, bank.win, bank.reward] = await Promise.all([
+  [bank.shot, bank.hitImpact, bank.ground, bank.deflect, bank.denied, bank.levelUp, bank.win, bank.reward] = await Promise.all([
     variants(4, 1.3, 2, SOUNDS.shot), variants(3, 1.6, 1, SOUNDS.hitImpact), variants(3, 1, 1, SOUNDS.ground), variants(3, 1, 1, SOUNDS.deflect),
-    variants(1, .5, 2, SOUNDS.denied), variants(1, .8, 1, SOUNDS.reveal), variants(1, 3, 2, SOUNDS.levelUp), variants(1, 5, 2, SOUNDS.win),
+    variants(1, .5, 2, SOUNDS.denied), variants(1, 3, 2, SOUNDS.levelUp), variants(1, 5, 2, SOUNDS.win),
     Promise.all([0, 1, 2, 3, 4].map(s => render(1, 2, reward(s)))),
   ]);
   [bank.kick] = await variants(1, .9, 1, SOUNDS.kick); [bank.hat] = await variants(1, .2, 1, SOUNDS.hat); [bank.ride] = await variants(1, .8, 1, SOUNDS.ride); [bank.crash] = await variants(1, 2, 1, SOUNDS.crash); [bank.openHat] = await variants(1, .3, 1, SOUNDS.openHat); [bank.clap] = await variants(1, .3, 1, SOUNDS.clap); [bank.stab] = await variants(1, .5, 1, SOUNDS.stab); [bank.clang] = await variants(1, .6, 1, SOUNDS.clang);
@@ -1404,16 +1404,15 @@ function play(buffers, { position, gain = 1, wet = .2, delay = 0, rate = 1 }) {
 
 const sfx = {
   shot() { play(bank.shot, { gain: .55, wet: .3, rate: randFloat(.96, 1.04) }); },
-  hit(position, count) {
+  hit(position, count, streak) {
     play(bank.hitImpact, { position, wet: .5, rate: randFloat(.95, 1.05) });
     play([bank.reward[count - 1]], { gain: .55, wet: .35, delay: .12 });
+    // A combo stacks a brighter reward on top, a step higher each time.
+    if (streak) play([bank.reward[Math.min(streak, 5) - 1]], { gain: .35 + .05 * streak, wet: .5, delay: .2, rate: 2 ** (Math.min(streak, 6) * 2 / 12) });
   },
   ground(position) { play(bank.ground, { position, gain: 1.2, wet: .4, rate: randFloat(.9, 1.1) }); },
   deflect(position) { play(bank.deflect, { position, gain: .9, wet: .45, rate: randFloat(.92, 1.08) }); },
-  miss(position) {
-    play(bank.denied, { gain: .45, wet: .15, delay: .1 });
-    play(bank.reveal, { position, gain: .8, wet: .4, delay: .45 });
-  },
+  miss() { play(bank.denied, { gain: .45, wet: .15, delay: .1 }); },
   levelUp() { play(bank.levelUp, { gain: .7, wet: .4, delay: .3 }); },
   win() { play(bank.win, { gain: .75, wet: .5, delay: .3 }); },
 };
@@ -1421,7 +1420,7 @@ const sfx = {
 // ---------- Game ----------
 let generation = 0, level = 0, firstLevel = 0, target = 0, decoy = 1, hits = 0, shots = 0, levelStart = 0, seconds = 0, status = '', finished = true, results = [];
 // combo: hits in a row landed on the beat; kickTimes: when the last kicks were scheduled; energy: listening left (0-1).
-let combo = 0, energy = 1, exhausted = false, listened = 0;
+let combo = 0, score = 0, energy = 1, exhausted = false, listened = 0, lastPing = -9, hitStop = 0;
 const kickTimes = [];
 function targetPosition() { return cubes[target].getWorldPosition(v); }
 
@@ -1437,7 +1436,7 @@ function show(state) { document.body.dataset.state = state; }
 
 function refresh() {
   const L = LEVELS[level], no = `Niveau ${level + 1} sur ${LEVELS.length} · ${settings().name}`;
-  $('hudNo').textContent = no; $('hudName').textContent = L.name; $('shots').textContent = tirs(shots);
+  $('hudNo').textContent = no; $('hudName').textContent = L.name; $('shots').innerHTML = `${score} pts` + (combo ? ` <b class="combo">×${1 + .5 * combo}</b>` : '');
   [...$('dots').children].forEach((d, i) => d.classList.toggle('on', i < hits)); $('prev').disabled = !level; $('next').disabled = level === LEVELS.length - 1;
   tick();
   if (!renderer.xr.isPresenting) return;
@@ -1446,7 +1445,7 @@ function refresh() {
     panelCtx.beginPath(); panelCtx.arc(320 + (i - (HITS_PER_LEVEL - 1) / 2) * 56, 204, 15, 0, 7);
     panelCtx.fillStyle = panelCtx.strokeStyle = AMBER; i < hits ? panelCtx.fill() : panelCtx.stroke();
   }
-  text(panelCtx, tirs(shots), 320, 312, 30); text(panelCtx, status, 320, 350, 26, status === 'Raté' ? MISS : BONE);
+  text(panelCtx, `${score} pts` + (combo ? `  ×${1 + .5 * combo}` : ''), 320, 312, 30); text(panelCtx, status, 320, 350, 26, status === 'Raté' ? MISS : BONE);
   text(panelCtx, 'Joystick gauche ou droite : changer de niveau', 320, 382, 18);
   panelTex.needsUpdate = true;
 }
@@ -1463,16 +1462,16 @@ function toast(miss) {
 }
 
 function showResults() {
-  const total = clock(results.reduce((s, r) => s + r.time, 0)), totalShots = tirs(results.reduce((s, r) => s + r.shots, 0));
-  $('rows').innerHTML = results.map((r, i) => `<tr><th>${LEVELS[firstLevel + i].name}</th><td>${clock(r.time)}</td><td>${tirs(r.shots)}</td><td>${r.record ? 'Record' : ''}</td></tr>`).join('')
-    + `<tr class="total"><th>Total, ${settings().name}</th><td>${total}</td><td>${totalShots}</td><td></td></tr>`;
+  const total = results.reduce((sum, r) => sum + r.score, 0);
+  $('rows').innerHTML = results.map((r, i) => `<tr><th>${LEVELS[firstLevel + i].name}</th><td>${r.score} pts<br><small>${clock(r.time)} · ${tirs(r.shots)}</small></td><td>${pill(r.score)}</td><td>${r.record ? 'Record' : ''}</td></tr>`).join('')
+    + `<tr class="total"><th>Total, ${settings().name}</th><td>${total} pts</td><td></td><td></td></tr>`;
   plate(panelCtx); text(panelCtx, 'Parcours terminé', 320, 64, 44, AMBER, 700);
   results.forEach((r, i) => {
     const y = 112 + i * 32, color = r.record ? AMBER : BONE;
     panelCtx.textAlign = 'left'; text(panelCtx, LEVELS[firstLevel + i].name, 60, y, 24, color);
-    panelCtx.textAlign = 'right'; text(panelCtx, clock(r.time), 440, y, 24, color); text(panelCtx, tirs(r.shots), 580, y, 24, color);
+    panelCtx.textAlign = 'right'; text(panelCtx, r.score + ' pts', 440, y, 24, color); text(panelCtx, rankOf(r.score)[1], 580, y, 24, color);
   });
-  panelCtx.textAlign = 'center'; text(panelCtx, `Total ${total}, ${totalShots}`, 320, 346, 30, BONE, 700); text(panelCtx, 'Gâchette pour rejouer', 320, 382, 20);
+  panelCtx.textAlign = 'center'; text(panelCtx, `Total ${total} pts`, 320, 346, 30, BONE, 700); text(panelCtx, 'Gâchette pour rejouer', 320, 382, 20);
   panelTex.needsUpdate = true; show('end');
 }
 
@@ -1480,7 +1479,7 @@ function renderMenu() {
   $('difficulty').innerHTML = Object.entries(DIFFICULTIES).map(([key, d]) => `<button data-difficulty="${key}" aria-pressed="${key === difficulty}">${d.name}<small>${d.hint}</small></button>`).join('');
   $('levels').innerHTML = LEVELS.map((L, i) => {
     const best = bestOf(i);
-    return `<li><button data-level="${i}"><b>${i + 1}</b><span><strong>${L.name}</strong><small>${L.hint}</small></span><em>${best ? clock(best.time) + '<br>' + tirs(best.shots) : 'À jouer'}</em></button></li>`;
+    return `<li><button data-level="${i}"><b>${i + 1}</b><span><strong>${L.name}</strong><small>${L.hint}</small></span><em>${best ? best.score + ' pts<br>' + pill(best.score) : 'À jouer'}</em></button></li>`;
   }).join('');
 }
 
@@ -1512,22 +1511,24 @@ function setWorld(next) {
 }
 
 function startLevel(i) {
-  setWorld(WORLDS[i]); generation++; level = i; hits = shots = seconds = combo = 0; energy = 1; exhausted = false; listened = 0; levelStart = performance.now(); status = LEVELS[i].hint;
+  document.body.classList.toggle('sonar', !!LEVELS[i].sonar);
+  setWorld(WORLDS[i]); generation++; level = i; hits = shots = seconds = combo = score = 0; energy = 1; exhausted = false; listened = 0; levelStart = performance.now(); status = LEVELS[i].hint;
   buildCubes(LEVELS[i].layout); cubes.forEach(c => c.userData.base = c.userData.home.clone()); target = -1; pickTarget();
   announce('Niveau ' + (i + 1), LEVELS[i].name, LEVELS[i].hint); refresh();
 }
 
 function finishLevel() {
-  const time = Math.round((performance.now() - levelStart) / 1000), best = bestOf(level), record = !best || time < best.time;
-  if (record) localStorage.setItem(bestKey(level), JSON.stringify({ time, shots }));
-  results.push({ time, shots, record });
+  const time = Math.round((performance.now() - levelStart) / 1000);
+  score += Math.max(0, 60 - time) * 5;
+  const best = bestOf(level), record = !best || score > best.score;
+  if (record) localStorage.setItem(bestKey(level), JSON.stringify({ score, time, shots }));
+  results.push({ score, time, shots, record });
   navigator.vibrate?.([30, 60, 30, 60, 80]);
   if (level + 1 < LEVELS.length) { sfx.levelUp(); startLevel(level + 1); return; }
   finished = true; sfx.win(); document.exitPointerLock?.(); showResults();
   announce('Parcours terminé', 'Bravo', 'Gâchette pour rejouer');
 }
 
-let missGlow = 0, missCube = null;
 
 const GRAVITY = 6, SLUG_SPEED = 70;
 const cycle = items => { let i = 0; return () => items[i++ % items.length]; };
@@ -1644,8 +1645,16 @@ const shock = sprite(canvasTexture(128, 128, ctx => {
 }), { opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending });
 scene.add(shock);
 let blastAge = 9;
-function explode(center, orientation) {
-  blastAge = flashAge = 0; flashLight.position.copy(center); shock.position.copy(center);
+// The points rise above the drone; a combo adds its multiplier and turns the shock ring amber and larger.
+const popupTex = canvasTexture(256, 128), popup = sprite(popupTex, { opacity: 0, depthTest: false });
+popup.renderOrder = 25; popup.scale.set(1, .5, 1); popup.visible = false; scene.add(popup);
+let popupAge = 9, ringScale = 1;
+function explode(center, orientation, points = 0, streak = 0) {
+  blastAge = flashAge = 0; flashLight.position.copy(center); shock.position.copy(center); hitStop = .06;
+  shock.material.color.set(streak ? 0xffb547 : 0xffffff); ringScale = streak ? 1.6 : 1;
+  const ctx = popupTex.image.getContext('2d'); ctx.clearRect(0, 0, 256, 128); ctx.textAlign = 'center';
+  text(ctx, '+' + points, 128, 62, 54, BONE, 800); if (streak) text(ctx, '×' + (1 + .5 * streak), 128, 112, 36, AMBER, 800);
+  popupTex.needsUpdate = true; popup.position.copy(center); popupAge = 0;
   emit(center, { color: 0xffe2b0, size: 1.8, life: .12, additive: true }); emit(center, { color: 0xff9a40, size: .7, life: .4, grow: 5, additive: true });
   debris.forEach(set => set.userData.bits.forEach((bit, i) => {
     bit.axis.randomDirection(); bit.rate = randFloat(3, 12); bit.landed = false; bit.quaternion.copy(orientation);
@@ -1698,11 +1707,18 @@ function shoot(obj) {
   // The closest cube to the aim line wins, so neighbours never both count.
   let best = -1, bestAngle = Infinity;
   cubes.forEach((c, i) => { const a = dir.angleTo(c.getWorldPosition(w).sub(origin)); if (a < bestAngle) { bestAngle = a; best = i; } });
-  const pos = targetPosition().clone(), hit = best === target && bestAngle < LEVELS[level].tol * settings().tol * DEG2RAD;
+  const tolerance = LEVELS[level].tol * settings().tol * DEG2RAD, pos = targetPosition().clone(), hit = best === target && bestAngle < tolerance;
+  // On the beat: within 70 ms of a kick as heard (output latency included); hits on the beat in a row build the combo.
+  const heard = ac.currentTime - (ac.outputLatency || ac.baseLatency || 0), onBeat = kickTimes.some(k => Math.abs(k - heard) < .07);
+  combo = hit && onBeat ? combo + 1 : 0;
+  // 100 per hit plus up to 50 for precision, times the combo multiplier (x1.5, x2...); a miss costs 25.
+  const points = hit ? Math.round((100 + 50 * (1 - bestAngle / tolerance)) * (1 + .5 * combo)) : -25;
+  score = Math.max(score + points, 0);
 
   if (hit) {
     const cube = cubes[target], count = ++hits, orientation = cube.getWorldQuaternion(new THREE.Quaternion());
-    launch(muzzle, pos, () => { explode(pos, orientation); cube.userData.gone = 0; sfx.hit(pos, count); if (count === HITS_PER_LEVEL) finishLevel(); });
+    const streak = combo;
+    launch(muzzle, pos, () => { explode(pos, orientation, points, streak); cube.userData.gone = 0; sfx.hit(pos, count, streak); if (count === HITS_PER_LEVEL) finishLevel(); });
   } else {
     const blocker = cubes[best], center = blocker.getWorldPosition(new THREE.Vector3());
     if (best !== target && blocker.visible && bestAngle < Math.atan2(.55, center.distanceTo(origin))) {
@@ -1713,19 +1729,24 @@ function shoot(obj) {
       if (ground) ground.y = height(ground.x, ground.z);
       launch(muzzle, ground ?? origin.clone().addScaledVector(dir, 80), ground && (() => { sfx.ground(ground); impact(ground); }));
     }
-    sfx.miss(pos); missCube = cubes[target]; missGlow = 1;
+    sfx.miss();
   }
   if (!hit) mood.tension = 1;
-  // On the beat: within 70 ms of a kick as heard (output latency included). Each hit on the beat in a row takes combo seconds off the clock.
-  const heard = ac.currentTime - (ac.outputLatency || ac.baseLatency || 0), onBeat = kickTimes.some(k => Math.abs(k - heard) < .07);
-  combo = hit && onBeat ? combo + 1 : 0;
-  if (combo) levelStart += combo * 1000;
-  status = hit ? combo ? `Dans le temps ×${combo}` : 'Touché' : 'Raté'; refresh(); toast(!hit); navigator.vibrate?.(hit ? [12, 40, 25] : 90);
-  pickTarget();
+  status = hit ? combo ? `Dans le temps ×${1 + .5 * combo}` : 'Touché' : 'Raté'; refresh(); toast(!hit); navigator.vibrate?.(hit ? [12, 40, 25] : 90);
+  // A miss keeps the same target: listen again and retry.
+  if (hit) pickTarget();
 }
 
 // ---------- Input ----------
-let eyesKey = false, eyesLatched = false, eyesWereClosed = false, veilAmount = 0, focus = 0, stickHeld = false;
+// Sonar: a ping leaves the player (eyes closed, at most once a second); the target answers with an echo delayed by its
+// distance (sound slowed fourfold so the delay is audible) and spatialised from where it is.
+function ping() {
+  if (!ac || finished || !LEVELS[level].sonar || !eyesWereClosed || ac.currentTime - lastPing < 1) return;
+  lastPing = ac.currentTime;
+  trigger(bank.ping, beaconBus, lastPing, .4);
+  trigger(bank.ping, sources.target, lastPing + 2 * targetPosition().distanceTo(head) / 86, 1.4, .97);
+}
+let pingHeld = false, eyesKey = false, eyesLatched = false, eyesWereClosed = false, veilAmount = 0, focus = 0, stickHeld = false;
 const hands = [0, 1].map(i => {
   const c = renderer.xr.getController(i); scene.add(c);
   c.userData.weapon = makeWeapon(); c.userData.weapon.group.scale.setScalar(.6); c.add(c.userData.weapon.group);
@@ -1786,6 +1807,8 @@ eyesButton.addEventListener('pointermove', e => {
   look(e.clientX - eyesX, e.clientY - eyesY, touchSens()); eyesX = e.clientX; eyesY = e.clientY;
 });
 eyesButton.addEventListener('contextmenu', e => e.preventDefault());
+dom.addEventListener('contextmenu', e => { e.preventDefault(); ping(); });
+$('ping').addEventListener('pointerdown', e => { e.preventDefault(); ping(); });
 
 // Gyro aiming on phones: orientation deltas are added to the camera, so dragging still offsets it.
 let gyroOn = coarse && localStorage.getItem('tir-aveugle.gyro') !== '0', gyroYaw = null, gyroPitch = 0;
@@ -1818,6 +1841,7 @@ addEventListener('keydown', e => {
   if (e.code === 'ArrowLeft') switchLevel(-1);
   if (e.code === 'ArrowRight') switchLevel(1);
   if (e.code === 'KeyM') toggleMusic();
+  if (e.code === 'KeyS') ping();
 });
 addEventListener('keyup', e => { if (e.code === 'Space') eyesKey = false; });
 addEventListener('blur', () => eyesKey = false);
@@ -1826,8 +1850,11 @@ addEventListener('blur', () => eyesKey = false);
 let last = 0;
 let frame = 0;
 renderer.setAnimationLoop(ms => {
-  const dt = Math.min((ms - last) / 1000, .05); last = ms;
+  let dt = Math.min((ms - last) / 1000, .05); last = ms;
   pace(dt);
+  // Hit stop: the world nearly freezes for a beat on impact.
+  if (hitStop > 0) { hitStop -= dt; dt *= .05; }
+  popupAge += dt; popup.visible = popupAge < 1.2; popup.material.opacity = 1 - smooth(popupAge, .7, 1.2); popup.position.y += dt * .6;
   // The sun never moves and the drones move slowly: the shadow map only needs every other frame.
   renderer.shadowMap.needsUpdate = ++frame % 2 === 0;
   // Listening energy: closing the eyes drains it, open eyes refill it; once empty they reopen until it is a quarter full.
@@ -1842,7 +1869,10 @@ renderer.setAnimationLoop(ms => {
   if (closed !== eyesWereClosed) { document.body.classList.toggle('listening', closed); eyesButton.textContent = closed ? 'Rouvrir les yeux' : 'Fermer les yeux'; navigator.vibrate?.(8); }
   eyesWereClosed = closed;
   let flick = 0;
-  for (const source of renderer.xr.getSession()?.inputSources ?? []) { const x = source.gamepad?.axes[2] ?? 0; if (Math.abs(x) > .7) flick = Math.sign(x); }
+  let pinged = false;
+  for (const source of renderer.xr.getSession()?.inputSources ?? []) { const x = source.gamepad?.axes[2] ?? 0; if (Math.abs(x) > .7) flick = Math.sign(x); pinged ||= !!source.gamepad?.buttons[4]?.pressed; }
+  if (pinged && !pingHeld) ping();
+  pingHeld = pinged;
   if (flick && !stickHeld) switchLevel(flick);
   stickHeld = !!flick;
   veilAmount = closed ? Math.min(veilAmount + dt * 6, 1) : Math.max(veilAmount - dt * 2, 0); veil.material.opacity = veilAmount; veil.visible = ear.visible = guide.visible = veilAmount > 0; guide.material.opacity = veilAmount * .45;
@@ -1851,7 +1881,7 @@ renderer.setAnimationLoop(ms => {
   banner.position.set(0, .35, -2).applyQuaternion(q).add(head);
   ear.position.set(0, 0, -2).applyQuaternion(q).add(head); ear.material.opacity = veilAmount * .8; ear.scale.setScalar(.34 + Math.sin(ms / 240) * .03);
   shield.visible = (shieldMat.uniforms.age.value += dt) < 1;
-  blastAge += dt; shock.visible = blastAge < .45; shock.material.opacity = 1 - blastAge / .45; shock.scale.setScalar(.5 + blastAge * 11); hotMat.emissiveIntensity = 4 * Math.exp(-blastAge * 1.2);
+  blastAge += dt; shock.visible = blastAge < .45; shock.material.opacity = 1 - blastAge / .45; shock.scale.setScalar((.5 + blastAge * 11) * ringScale); hotMat.emissiveIntensity = 4 * Math.exp(-blastAge * 1.2);
   const shrink = 1 - smooth(blastAge, 3.5, 4.5);
   debris.forEach(set => {
     if (!(set.visible = shrink > 0)) return;
@@ -1860,16 +1890,15 @@ renderer.setAnimationLoop(ms => {
     });
     set.instanceMatrix.needsUpdate = true;
   });
-  missGlow = Math.max(missGlow - dt / .8, 0);
   const t = ms / 1000;
   cubes.forEach((c, i) => {
-    const u = c.userData, m = c === missCube ? missGlow : 0, back = smooth(u.gone += dt, 1.6, 2);
+    const u = c.userData, back = smooth(u.gone += dt, 1.6, 2);
     u.jolt += dt; c.position.copy(u.home).addScaledVector(u.push, .06 * Math.exp(-u.jolt * 8) * Math.cos(u.jolt * 25)).y += .012 * Math.sin(t * .5 + i * 1.9);
     c.rotation.set(0, i * 2.4 + t * .15, 0);
-    c.children[0].material.color.setRGB(.55 + .45 * m + 1 - back, .8 - .7 * m + 1 - back, 1 - .92 * m + 1 - back).multiplyScalar(u.jolt < .35 && Math.sin(u.jolt * 90) > 0 ? .25 : 1);
+    c.children[0].material.color.setRGB(1.55 - back, 1.8 - back, 2 - back).multiplyScalar(u.jolt < .35 && Math.sin(u.jolt * 90) > 0 ? .25 : 1);
     c.visible = back > 0; c.scale.setScalar(back * (1 + .25 * Math.sin(back * Math.PI)));
     c.getWorldPosition(w); underglow.setMatrixAt(i, matrix.makeScale(1.1 + w.y * .3, 1, 1.1 + w.y * .3).setPosition(w.x, 0, w.z));
-    underglow.setColorAt(i, tint.setRGB(.55 + m * 2, .8 * (1 - m), 1 - m).multiplyScalar(.22 * back / (1 + w.y)));
+    underglow.setColorAt(i, tint.setRGB(.55, .8, 1).multiplyScalar(.22 * back / (1 + w.y)));
   });
   underglow.count = cubes.length; underglow.instanceMatrix.needsUpdate = underglow.instanceColor.needsUpdate = true;
   panel.visible = renderer.xr.isPresenting; clockFace.visible = panel.visible && !finished;
