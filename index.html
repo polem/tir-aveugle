@@ -248,6 +248,8 @@ function pace(dt) {
   if (next !== pixelRatio) { pixelRatio = next; slowFor = fastFor = 0; renderer.setPixelRatio(pixelRatio); }
 }
 renderer.setPixelRatio(pixelRatio); renderer.setSize(innerWidth, innerHeight); renderer.xr.enabled = true;
+// The Quest's mobile GPU renders 28% fewer pixels. Only read when a session starts.
+if (/OculusBrowser/.test(navigator.userAgent)) renderer.xr.setFramebufferScaleFactor(.85);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.shadowMap.enabled = true; renderer.shadowMap.autoUpdate = false; renderer.shadowMap.type = THREE.PCFShadowMap; document.body.appendChild(renderer.domElement);
 const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(75, innerWidth / innerHeight, .05, 400);
@@ -257,9 +259,9 @@ addEventListener('resize', () => {
   cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight);
 });
 
-function canvasTexture(width, height, draw, colorSpace = THREE.SRGBColorSpace) {
+function canvasTexture(width, height, draw, colorSpace = THREE.SRGBColorSpace, options) {
   const c = document.createElement('canvas'); c.width = width; c.height = height;
-  const t = new THREE.CanvasTexture(c); t.colorSpace = colorSpace; draw?.(c.getContext('2d')); return t;
+  const t = new THREE.CanvasTexture(c); t.colorSpace = colorSpace; draw?.(c.getContext('2d', options)); return t;
 }
 const radial = (size, stops) => canvasTexture(size, size, ctx => {
   const g = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
@@ -273,7 +275,7 @@ const lastLook = new THREE.Quaternion(), head = new THREE.Vector3(), forward = n
 const q = new THREE.Quaternion(), spinStep = new THREE.Quaternion(), matrix = new THREE.Matrix4(), tint = new THREE.Color();
 
 function bumpMaps(size, strength, draw) {
-  const relief = canvasTexture(size, size, draw, THREE.NoColorSpace), src = relief.image.getContext('2d').getImageData(0, 0, size, size).data, out = new ImageData(size, size);
+  const relief = canvasTexture(size, size, draw, THREE.NoColorSpace, { willReadFrequently: true }), src = relief.image.getContext('2d').getImageData(0, 0, size, size).data, out = new ImageData(size, size);
   const at = (x, y) => src[((y + size) % size * size + (x + size) % size) * 4];
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
     normal.set((at(x - 1, y) - at(x + 1, y)) * strength, (at(x, y + 1) - at(x, y - 1)) * strength, 255).normalize().multiplyScalar(127).addScalar(128);
@@ -379,6 +381,7 @@ const regolith = bumpMaps(512, 2.5, ctx => {
   for (let i = 0; i < 2500; i++) {
     const x = Math.random() * 512, y = Math.random() * 512, r = 1.5 + Math.random() ** 4 * 22, pit = Math.random() < .3;
     for (const dx of [-512, 0, 512]) for (const dy of [-512, 0, 512]) {
+      if (x + dx + r < 0 || x + dx - r > 512 || y + dy + r < 0 || y + dy - r > 512) continue;
       const g = ctx.createRadialGradient(x + dx, y + dy, 0, x + dx, y + dy, r);
       g.addColorStop(0, pit ? 'rgba(0,0,0,.5)' : 'rgba(255,255,255,.4)'); g.addColorStop(.8, pit ? 'rgba(255,255,255,.25)' : 'rgba(255,255,255,.1)'); g.addColorStop(1, 'rgba(128,128,128,0)');
       ctx.fillStyle = g; ctx.fillRect(x + dx - r, y + dy - r, r * 2, r * 2);
@@ -387,7 +390,7 @@ const regolith = bumpMaps(512, 2.5, ctx => {
 }).normal;
 grain.wrapS = grain.wrapT = THREE.RepeatWrapping;
 const ANISOTROPY = Math.min(renderer.capabilities.getMaxAnisotropy(), lean ? 4 : 8);
-grain.anisotropy = regolith.anisotropy = ANISOTROPY;
+grain.anisotropy = ANISOTROPY; if (!lean) regolith.anisotropy = ANISOTROPY;
 
 // Surfaces: photo-scanned maps fetched on a world's first visit. Until they land, and if they never do, the procedural grain stands in.
 // gain is the inverse of a colour map's mean: palette colours are multiplied by it, so a photo brings its grain and the world keeps its own colours.
@@ -401,42 +404,49 @@ function gainOf(image) {
 const white = canvasTexture(1, 1, ctx => { ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, 1, 1); }, THREE.NoColorSpace);
 const PLAIN = { map: grain, normalMap: regolith, arm: white, gain: gainOf(grain.image) };
 const PHOTOS = 'textures/', photos = {};
-const photo = (slug, kind) => photos[slug + kind] ??= new THREE.ImageLoader().loadAsync(`${PHOTOS}${slug}/${slug}_${kind}_1k.jpg`).then(image => {
-  const map = lean ? canvasTexture(512, 512, ctx => ctx.drawImage(image, 0, 0, 512, 512)) : new THREE.Texture(image);
-  map.colorSpace = kind === 'diff' ? THREE.SRGBColorSpace : THREE.NoColorSpace; map.wrapS = map.wrapT = THREE.RepeatWrapping; map.anisotropy = ANISOTROPY; map.needsUpdate = true;
+const photo = (slug, kind) => photos[slug + kind] ??= new THREE.ImageLoader().loadAsync(`${PHOTOS}${slug}/${slug}_${kind}_${lean ? 512 : '1k'}.jpg`).then(image => {
+  const map = new THREE.Texture(image);
+  map.colorSpace = kind === 'diff' ? THREE.SRGBColorSpace : THREE.NoColorSpace; map.wrapS = map.wrapT = THREE.RepeatWrapping; map.needsUpdate = true;
+  // Anisotropic filtering multiplies the fetches: lean devices pay for it on the colour map only.
+  if (kind === 'diff' || !lean) map.anisotropy = ANISOTROPY;
   return map;
 });
 // arm packs occlusion, roughness and metalness in the channels three.js reads them from.
-const PARTS = { soil: ['diff', 'nor_gl', 'arm'], stone: ['diff', 'nor_gl'], deck: ['diff', 'nor_gl', 'arm'] };
+// The ground fills nearly half of every frame: lean devices shade it with its colour map alone.
+const PARTS = lean ? { soil: ['diff'], stone: ['diff'], deck: ['diff', 'nor_gl'] } : { soil: ['diff', 'nor_gl', 'arm'], stone: ['diff', 'nor_gl'], deck: ['diff', 'nor_gl', 'arm'] };
 function skin(world) {
   if (world.skin) return;
   world.skin = { soil: PLAIN, stone: PLAIN, deck: PLAIN };
-  for (const part in PARTS) if (world[part]) Promise.all(PARTS[part].slice(0, lean ? -1 : 3).map(kind => photo(world[part][0], kind)))
+  for (const part in PARTS) if (world[part]) Promise.all(PARTS[part].map(kind => photo(world[part][0], kind)))
     // A failed download leaves the procedural surface in place.
     .then(([map, normalMap, arm = white]) => { world.skin[part] = { map, normalMap, arm, gain: gainOf(map.image) }; dress(world); }, () => {});
 }
+// A world's own materials are dressed even while it waits off screen, so that its shaders can be linked ahead; the shared ground and rocks follow the world on screen.
 function dress(of) {
-  if (of !== world) return;
-  const { soil, stone, deck } = world.skin, { material } = ground, { deckMat } = world;
-  material.map = soil.map; material.normalMap = soil.normalMap; material.roughnessMap = material.aoMap = soil.arm;
-  [soil.map, soil.normalMap, soil.arm].forEach(map => map.repeat.setScalar(300 / (world.soil?.[1] ?? 3)));
-  paintGround();
-  for (const [rocks, color] of [[rockMat, new THREE.Color(world.rock)], ...world.stones ?? []]) {
+  const { soil, stone, deck } = of.skin, { material } = ground, { deckMat } = of;
+  for (const [rocks, color] of [...of === world ? [[rockMat, new THREE.Color(of.rock)]] : [], ...of.stones ?? []]) {
     rocks.map = stone.map; if (!lean) rocks.normalMap = stone.normalMap; rocks.color.copy(color).multiply(stone.gain);
+  }
+  if (of === world) {
+    material.map = soil.map; if (!lean) { material.normalMap = soil.normalMap; material.roughnessMap = material.aoMap = soil.arm; }
+    [soil.map, soil.normalMap, soil.arm].forEach(map => map?.repeat.setScalar(300 / (world.soil?.[1] ?? 3)));
+    paintGround();
   }
   if (deckMat) { deckMat.map = deck.map; deckMat.normalMap = deck.normalMap; deckMat.roughnessMap = deckMat.metalnessMap = deckMat.aoMap = deck.arm; deckMat.color.set(0x2c2e33).multiplyScalar((deck.gain.r + deck.gain.g + deck.gain.b) / 3); }
 }
 const photosOf = world => Object.values(world?.skin ?? {}).flatMap(part => part === PLAIN ? [] : [part.map, part.normalMap, part.arm]);
 
 // World-space triplanar mapping for meshes without usable UVs: rocks, crags and vaults share one texel density whatever their scale.
+// The tile size is a uniform, so materials that differ only by it share one program.
 function triplanar(material, size) {
   material.onBeforeCompile = shader => {
-    shader.vertexShader = 'varying vec3 vTri;\n' + shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+    shader.uniforms.triSize = { value: size };
+    shader.vertexShader = 'uniform float triSize;\nvarying vec3 vTri;\n' + shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
       vec4 triPos = vec4(transformed, 1.);
       #ifdef USE_INSTANCING
         triPos = instanceMatrix * triPos;
       #endif
-      vTri = (modelMatrix * triPos).xyz / ${size.toFixed(2)};`);
+      vTri = (modelMatrix * triPos).xyz / triSize;`);
     shader.fragmentShader = 'varying vec3 vTri;\n' + shader.fragmentShader.replace('#include <map_fragment>', `
       #ifdef FLAT_SHADED
         vec3 triW = cross(dFdx(vTri), dFdy(vTri));
@@ -452,13 +462,13 @@ function triplanar(material, size) {
         normal = normalize((viewMatrix * vec4(triX.zyx * triW.x + triY.xzy * triW.y + triZ.xyz * triW.z, 0.)).xyz);
       #endif`);
   };
-  material.customProgramCacheKey = () => 'triplanar' + size; return material;
+  material.customProgramCacheKey = () => 'triplanar'; return material;
 }
 const rocky = (world, material, size = world.stone[1]) => { (world.stones ??= []).push([material, material.color.clone()]); return triplanar(material, size); };
 
-const ground = new THREE.Mesh(groundGeo, new THREE.MeshStandardMaterial({ vertexColors: true, map: grain, normalMap: regolith, roughnessMap: white, aoMap: white, roughness: 1 }));
+const ground = new THREE.Mesh(groundGeo, new THREE.MeshStandardMaterial({ vertexColors: true, map: grain, roughness: 1, ...lean ? {} : { normalMap: regolith, roughnessMap: white, aoMap: white } }));
 // The map is read again at an eighth of the scale and takes over with distance, where the tile would otherwise show.
-ground.material.onBeforeCompile = shader => shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>',
+if (!lean) ground.material.onBeforeCompile = shader => shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>',
   'diffuseColor *= mix(texture2D(map, vMapUv), texture2D(map, vMapUv * .125), smoothstep(6., 70., length(vViewPosition)) * .9);');
 ground.receiveShadow = true;
 
@@ -496,13 +506,15 @@ pebbles.castShadow = false;
 const thinned = [];
 let sparse;
 function setQuality(light) {
-  sparse = light; thinned.forEach(mesh => mesh.count = Math.ceil(mesh.userData.full / (light ? 2 : 1)));
+  sparse = light; thinned.forEach(mesh => { mesh.count = Math.ceil(mesh.userData.full / (light ? 2 : 1)); if (mesh.userData.fullShadow) mesh.castShadow = !light; });
   sunLight.shadow.mapSize.setScalar(light ? 1024 : 2048); sunLight.shadow.radius = light ? 1.5 : 2.5; sunLight.shadow.map?.dispose(); sunLight.shadow.map = null;
   pebbles.count = light ? 150 : 600; rockSets.forEach(set => set.count = light ? 6 : 14);
 }
 setQuality(coarse);
 const skyBounce = groundBounce();
-scene.add(sunLight, skyBounce, stars, sun, twin, planet, land, pad);
+// Everything the veil hides once the eyes are fully closed.
+const backdrop = new THREE.Group().add(stars, sun, twin, planet, land, pad);
+scene.add(sunLight, skyBounce, backdrop);
 
 // ---------- Scenery: what makes each level its own place, built on the first visit ----------
 const skyTex = canvasTexture(2, 256), sky = new THREE.Mesh(new THREE.SphereGeometry(390, 24, 12), new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide, fog: false, depthWrite: false }));
@@ -512,7 +524,7 @@ function paintSky(stops) {
   stops.forEach(stop => g.addColorStop(...stop)); ctx.fillStyle = g; ctx.fillRect(0, 0, 2, 256); skyTex.needsUpdate = true;
 }
 // The fog object stays for airless worlds too, at zero density: adding or removing it would recompile every material.
-scene.fog = new THREE.FogExp2(); scene.add(sky);
+scene.fog = new THREE.FogExp2(); backdrop.add(sky);
 
 // Sway and drift run in the vertex shader, so they cost the CPU nothing however many instances move.
 const time = { value: 0 };
@@ -679,35 +691,41 @@ const SCENERY = [
   world => {
     // A real mirror would need a second render pass. The floor is dark glass instead, with the monoliths and the sky repeated upside down beneath it.
     // Salt crust under a film of water: faint polygonal ridges, rougher than the glossy flats, catch the low suns.
-    const cells = 8, size = 512 / cells, sites = [...Array(cells * cells)].map((_, i) => [(i % cells + Math.random()) * size, (Math.floor(i / cells) + Math.random()) * size]);
-    const salt = bumpMaps(512, .35, ctx => {
-      const img = ctx.createImageData(512, 512);
-      for (let y = 0; y < 512; y++) for (let x = 0; x < 512; x++) {
+    const N = 256, cells = 4, size = N / cells, sites = [...Array(cells * cells)].map((_, i) => [(i % cells + Math.random()) * size, (Math.floor(i / cells) + Math.random()) * size]);
+    const salt = bumpMaps(N, .35, ctx => {
+      const img = ctx.createImageData(N, N);
+      for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
         let near = 1e9, next = 1e9;
         for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
           const gx = Math.floor(x / size) + i, gy = Math.floor(y / size) + j, [sx, sy] = sites[(gy + cells) % cells * cells + (gx + cells) % cells];
-          const d = Math.hypot(sx + Math.floor(gx / cells) * 512 - x, sy + Math.floor(gy / cells) * 512 - y);
+          const d = Math.hypot(sx + Math.floor(gx / cells) * N - x, sy + Math.floor(gy / cells) * N - y);
           if (d < near) { next = near; near = d; } else if (d < next) next = d;
         }
-        img.data.fill(48 + (1 - smooth(next - near, 0, 6)) * 45 + noise.noise(x * .06, y * .06, 9) * 12, (y * 512 + x) * 4, (y * 512 + x) * 4 + 3); img.data[(y * 512 + x) * 4 + 3] = 255;
+        img.data.fill(48 + (1 - smooth(next - near, 0, 6)) * 45 + noise.noise(x * .06, y * .06, 9) * 12, (y * N + x) * 4, (y * N + x) * 4 + 3); img.data[(y * N + x) * 4 + 3] = 255;
       }
       ctx.putImageData(img, 0, 0);
     });
-    Object.values(salt).forEach(map => { map.repeat.setScalar(64); map.anisotropy = ANISOTROPY; });
+    Object.values(salt).forEach(map => { map.repeat.setScalar(128); map.anisotropy = ANISOTROPY; });
     const floor = new THREE.Mesh(new THREE.CircleGeometry(395, 48).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x0c0a14, roughness: 1, roughnessMap: salt.relief, normalMap: salt.normal, transparent: true, opacity: .7 }));
     floor.receiveShadow = true; floor.renderOrder = -1;
     const slots = [...Array(225)].map((_, i) => [(i % 15 - 7) * 10, (Math.floor(i / 15) - 7) * 10]).filter(([x, z]) => x || z).sort((a, b) => Math.hypot(...a) - Math.hypot(...b));
     const seam = canvasTexture(64, 64, ctx => { ctx.fillStyle = '#000'; ctx.fillRect(0, 0, 64, 64); ctx.fillStyle = '#fff'; ctx.fillRect(30, 0, 4, 64); });
     // Nearest first and in pairs, so that thinning keeps each monolith with its reflection.
-    const monoliths = instances(new THREE.BoxGeometry(1.4, 1, .4).translate(0, .5, 0), rocky(world, new THREE.MeshStandardMaterial({ color: 0x0a0a10, roughness: .35, metalness: .4, envMap: world.envMap,
-      emissive: 0xc8a8ff, emissiveMap: seam, emissiveIntensity: 1.5, side: THREE.DoubleSide }), 4), slots.length * 2, (o, i) => {
-      const [x, z] = slots[i >> 1]; o.position.set(x, 0, z); o.scale.y = (7 + 3 * Math.sin(Math.hypot(x, z) * .12)) * (i & 1 ? -1 : 1);
-    });
-    monoliths.castShadow = true;
+    const slab = new THREE.BoxGeometry(1.4, 1, .4).translate(0, .5, 0), dark = rocky(world, new THREE.MeshStandardMaterial({ color: 0x0a0a10, roughness: .35, metalness: .4, envMap: world.envMap,
+      emissive: 0xc8a8ff, emissiveMap: seam, emissiveIntensity: 1.5, side: THREE.DoubleSide }), 4);
+    const stand = (from, count, thin) => instances(slab, dark, count, (o, i) => {
+      const [x, z] = slots[i + from >> 1]; o.position.set(x, 0, z); o.scale.y = (7 + 3 * Math.sin(Math.hypot(x, z) * .12)) * (i & 1 ? -1 : 1);
+    }, thin);
+    // The 24 nearest always cast a shadow; the others only where the full shadow map is affordable.
+    const near = stand(0, 48, false), far = stand(48, slots.length * 2 - 48, true);
+    near.castShadow = true; far.castShadow = !sparse; far.userData.fullShadow = true;
+    // Mirrored from the world's data rather than from the live sprites: this may be built while another world is on screen.
     const below = [new THREE.Sprite(sun.material), new THREE.Sprite(twin.material), sprite(planetTex, { depthWrite: false, side: THREE.DoubleSide })], sunk = new THREE.Points(stars.geometry, stars.material);
-    [sun, twin, planet].forEach((above, i) => { below[i].position.copy(above.position).y *= -1; below[i].scale.copy(above.scale); below[i].renderOrder = -2; });
-    below[2].scale.y *= -1; sunk.scale.y = -1;
-    return new THREE.Group().add(floor, monoliths, sunk, ...below);
+    [[world.sun.dir, 300, world.sun.size, world.sun.size], [world.twin.dir, 300, ...world.twin.size], [world.body.at, 0, world.body.size, -world.body.size]].forEach(([at, reach, wide, tall], i) => {
+      below[i].position.set(...at); if (reach) below[i].position.setLength(reach); below[i].position.y *= -1; below[i].scale.set(wide, tall, 1); below[i].renderOrder = -2;
+    });
+    sunk.scale.y = -1;
+    return new THREE.Group().add(floor, near, far, sunk, ...below);
   },
   world => {
     const plates = new THREE.CircleGeometry(8.6, 64).rotateX(-Math.PI / 2), uv = plates.attributes.uv;
@@ -766,7 +784,7 @@ const SCENERY = [
   },
 ];
 
-const carousel = new THREE.Group(); scene.add(carousel);
+const carousel = new THREE.Group(); backdrop.add(carousel);
 const armor = bumpMaps(512, 5, ctx => {
   ctx.scale(2, 2); ctx.fillStyle = '#909090'; ctx.fillRect(0, 0, 256, 256);
   for (let y = 0; y < 256; y += 2) { ctx.fillStyle = `rgba(${Math.random() < .5 ? '0,0,0' : '255,255,255'},.05)`; ctx.fillRect(0, y, 256, 1); }
@@ -808,14 +826,15 @@ const DIAGONAL = new THREE.Vector3(-1, 1, 1).normalize(), plateGeo = hullCap(0, 
 const CORNERS = [-1, 1].flatMap(x => [-1, 1].flatMap(y => [-1, 1].map(z => new THREE.Vector3(x, y, z).multiplyScalar(.17))));
 const underglow = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
   map: radial(128, [[0, 'rgba(255,255,255,.5)'], [.55, 'rgba(255,255,255,.12)'], [.8, 'rgba(255,255,255,.45)'], [1, 'rgba(255,255,255,0)']]) }), 12);
-underglow.frustumCulled = false; underglow.position.y = .03; scene.add(underglow);
+underglow.frustumCulled = false; underglow.position.y = .03; backdrop.add(underglow);
 let cubes = [];
 function buildCubes(layout) {
-  cubes.forEach(c => { carousel.remove(c); c.children[0].material.dispose(); });
+  // The cores' materials hold no GPU resource of their own: disposing the last one would only delete their program, to be linked again right away.
+  cubes.forEach(c => carousel.remove(c));
   carousel.rotation.y = 0;
   cubes = layout.map(p => {
     const c = new THREE.Mesh(droneGeo, hullMat), core = new THREE.Mesh(coreGeo, new THREE.MeshBasicMaterial({ toneMapped: false }));
-    c.castShadow = c.receiveShadow = core.castShadow = true; c.userData = { gone: 9, jolt: 9, home: p, push: new THREE.Vector3() }; c.add(core); c.position.copy(p); carousel.add(c); return c;
+    c.castShadow = c.receiveShadow = true; c.userData = { gone: 9, jolt: 9, home: p, push: new THREE.Vector3() }; c.add(core); c.position.copy(p); carousel.add(c); return c;
   });
 }
 
@@ -1607,7 +1626,7 @@ function toMenu() { generation++; finished = true; eyesLatched = false; results 
 function setWorld(next) {
   if (world === next) return;
   const stale = photosOf(world);
-  world = next; skin(world); renderer.toneMappingExposure = world.exposure;
+  world = next; build(world); renderer.toneMappingExposure = world.exposure;
   // Only the world on screen keeps its photos on the GPU; a disposed one is uploaded again when its world returns.
   stale.forEach(map => photosOf(world).includes(map) || map?.dispose());
   const { sun: star, bounce: [bounceColor, bounceLevel], stars: [starCount, starSize, starColor] } = world, shadow = sunLight.shadow.camera;
@@ -1626,18 +1645,28 @@ function setWorld(next) {
   pebbles.material.color.set(world.rock); rockMat.roughness = world.rockRoughness; pad.material.color.set(world.pad);
   [hullMat, gunMat, darkMat, spentMat].forEach(metal => metal.envMap = world.envMap);
   paintSky(world.sky); scene.fog.color.set(world.fog[0]); scene.fog.density = world.fog[1]; land.visible = world.land !== false;
-  const { map, color = 0, level = 0 } = world.glow ?? {};
-  ground.material.emissiveMap = map ? world.glowMap ??= GLOW[map]() : noGlow; ground.material.emissive.set(color); ground.material.emissiveIntensity = level;
+  const { color = 0, level = 0 } = world.glow ?? {};
+  ground.material.emissiveMap = world.glowMap ?? noGlow; ground.material.emissive.set(color); ground.material.emissiveIntensity = level;
   WORLDS.forEach(other => { if (other.scenery) other.scenery.visible = other === world; });
-  if (!world.scenery) scene.add(world.scenery = SCENERY[WORLDS.indexOf(world)](world));
   dress(world);
+}
+function build(of) {
+  skin(of);
+  if (of.scenery) return;
+  if (of.glow) of.glowMap = GLOW[of.glow.map]();
+  backdrop.add(of.scenery = SCENERY[WORLDS.indexOf(of)](of)); of.scenery.visible = false;
+}
+// The next world is built and its shaders linked while this level is played, so that reaching it compiles nothing.
+const idle = window.requestIdleCallback ?? (run => setTimeout(run, 1000));
+function warm(next) {
+  if (next && !next.scenery) idle(() => { if (next.scenery) return; build(next); dress(next); renderer.compileAsync(next.scenery, cam, scene); }, { timeout: 3000 });
 }
 
 function startLevel(i) {
   document.body.classList.toggle('sonar', !!LEVELS[i].sonar);
   setWorld(WORLDS[i]); generation++; level = i; hits = shots = seconds = combo = score = 0; energy = 1; exhausted = false; listened = 0; levelStart = performance.now(); status = LEVELS[i].hint;
   buildCubes(LEVELS[i].layout); cubes.forEach(c => c.userData.base = c.userData.home.clone()); target = -1; pickTarget();
-  announce('Niveau ' + (i + 1), LEVELS[i].name, LEVELS[i].hint); refresh();
+  announce('Niveau ' + (i + 1), LEVELS[i].name, LEVELS[i].hint); refresh(); warm(WORLDS[i + 1]);
 }
 
 function finishLevel() {
@@ -1713,7 +1742,7 @@ function tumble(bit, dt) {
 const darkMat = new THREE.MeshStandardMaterial({ envMap, color: 0x1b1d21, metalness: .5, roughness: .55, map: white, metalnessMap: white, roughnessMap: white, normalMap: armor.normal });
 const gunMat = new THREE.MeshStandardMaterial({ envMap, color: 0x50555e, metalness: .7, roughness: .8, map: white, metalnessMap: white, roughnessMap: armor.relief, normalMap: armor.normal });
 // Worn plate steel for the weapon and the drone hulls, in every world and so loaded once and kept. The procedural maps above stay if it fails.
-Promise.all(PARTS.deck.slice(0, lean ? -1 : 3).map(kind => photo('metal_plate_02', kind))).then(maps => {
+Promise.all(PARTS.deck.map(kind => photo('metal_plate_02', kind))).then(maps => {
   const gain = gainOf(maps[0].image), level = (gain.r + gain.g + gain.b) / 3;
   // The weapon's faces are a few centimetres wide: they read less than one plate of the tile, on copies sharing the upload.
   const close = maps.map(map => { const copy = map.clone(); copy.repeat.setScalar(.24); copy.needsUpdate = true; return copy; });
@@ -1990,8 +2019,8 @@ renderer.setAnimationLoop(ms => {
   // Hit stop: the world nearly freezes for a beat on impact.
   if (hitStop > 0) { hitStop -= dt; dt *= .05; }
   popupAge += dt; popup.visible = popupAge < 1.2; popup.material.opacity = 1 - smooth(popupAge, .7, 1.2); popup.position.y += dt * .6;
-  // The sun never moves and the drones move slowly: the shadow map only needs every other frame.
-  renderer.shadowMap.needsUpdate = ++frame % 2 === 0;
+  // The sun never moves and the drones move slowly: the shadow map only needs every other frame, and none behind the veil.
+  renderer.shadowMap.needsUpdate = backdrop.visible && ++frame % 2 === 0;
   // Listening energy: closing the eyes drains it, open eyes refill it; once empty they reopen until it is a quarter full.
   const wantClosed = !finished && (eyesKey || eyesLatched || hands.some(c => c.userData.squeeze));
   const span = settings().listen;
@@ -2011,6 +2040,9 @@ renderer.setAnimationLoop(ms => {
   if (flick && !stickHeld) switchLevel(flick);
   stickHeld = !!flick;
   veilAmount = closed ? Math.min(veilAmount + dt * 6, 1) : Math.max(veilAmount - dt * 2, 0); veil.material.opacity = veilAmount; veil.visible = ear.visible = guide.visible = veilAmount > 0; guide.material.opacity = veilAmount * .45;
+  // Behind the opaque veil the world is not drawn at all; the shadow map is refreshed on the frame it returns.
+  if (veilAmount < 1 && !backdrop.visible) renderer.shadowMap.needsUpdate = true;
+  backdrop.visible = veilAmount < 1;
   cam.getWorldPosition(head); veil.position.copy(head); cam.getWorldQuaternion(q);
   bannerTime = Math.max(bannerTime - dt, 0); banner.visible = bannerTime > 0; banner.material.opacity = Math.min(bannerTime, 1);
   banner.position.set(0, .35, -2).applyQuaternion(q).add(head);
