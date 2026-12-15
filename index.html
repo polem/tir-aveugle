@@ -8,7 +8,7 @@
      gravelly_sand, cliff_side, dark_rock_02, mud_cracked_dry_03, snow_02, damp_sand, coral_ground_02, damaged_concrete_floor, metal_plate, metal_plate_02.
      Cloud masks in textures/sky/ are drawn from the Poly Haven skies kloofendal_48d_partly_cloudy_puresky and kloofendal_overcast_puresky (CC0 1.0). -->
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,200..800&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,200..800&family=Geist:wght@400..700&display=swap">
 <style>
 :root{--ink:#000;--amber:#ffb547;--bone:#efe6d3;--sound:#9fe3ff;--miss:#ff6b5e;--rule:rgba(239,230,211,.18)}
 *{box-sizing:border-box}
@@ -17,11 +17,53 @@ body{margin:0;background:var(--ink);color:var(--bone);font:17px/1.5 "Bricolage G
 canvas{display:block;touch-action:none}
 button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;touch-action:manipulation}
 :focus-visible{outline:2px solid var(--sound);outline-offset:3px}
-#menu,#hud,#end{display:none;position:fixed;inset:0}
+#menu,#hud,#end,#studio{display:none;position:fixed;inset:0}
 #crosshair{display:none;position:fixed;left:50%;top:50%;width:12px;height:12px;margin:-6px;border:2px solid var(--amber);border-radius:50%;pointer-events:none}
 [data-state=menu] #menu{display:grid}
 [data-state=play] #hud,[data-state=play] #crosshair{display:block}
 [data-state=end] #end{display:grid}
+[data-state=studio] #studio{display:flex}
+
+/* Studio: the DJ app's mixer look (DJ design system). */
+#studioOpen{display:none;width:100%;margin-top:1em;padding:.6em .8em;border:1px solid var(--rule);border-radius:4px;text-align:left}
+#studioOpen:hover,#studioOpen:focus-visible{border-color:var(--amber);color:var(--amber)}
+.ready #studioOpen{display:block}
+#studio{--window:#1c1c1e;--black:#000;--controls:#222225;--chip:#2a2a2e;--raised:#2c2c2e;--text:#fafafa;--muted:#a1a1aa;--soft:#d4d4d8;--label:#8b8b93;--off:#5a5a5e;--accent:#3b82f6;--hover:rgba(255,255,255,.05);--glass:rgba(255,255,255,.1);--cap:rgba(172,172,178,.72);--green:#22c55e;--yellow:#eab308;--red:#ef4444;
+  --h:176px;--seg:8px;top:auto;flex-direction:column;max-height:100%;overflow-y:auto;background:var(--window);color:var(--text);font:13px/1.2 Geist,system-ui,sans-serif;font-feature-settings:"tnum" 1;border-top:2px solid var(--black);padding-bottom:env(safe-area-inset-bottom)}
+#studio :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.st-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:8px 12px;background:var(--controls)}
+.st-bar strong{font-size:17px;font-weight:600;margin-right:4px}
+.st-seg{display:inline-flex;flex-wrap:wrap;gap:2px;padding:2px;border-radius:8px;background:var(--chip)}
+.st-chip{padding:4px 10px;border-radius:6px;background:var(--chip);font-size:12px;font-weight:500}
+.st-seg .st-chip{background:transparent;padding:4px 8px}
+.st-chip:hover{background:var(--glass)}
+.st-chip[aria-pressed=true]{background:color-mix(in srgb,var(--accent) 35%,transparent)}
+.st-round{display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius:50%;background:var(--text);color:#0b0b10}
+.st-clock{color:var(--soft)}.st-clock b{color:var(--text);font-weight:600}
+.st-bar .st-end{margin-left:auto;display:flex;gap:6px}
+.st-lane{position:relative;display:flex;height:34px;background:var(--black);cursor:pointer}
+.st-lane button{flex:var(--bars);min-width:0;margin:6px 1px;border-radius:4px;background:color-mix(in srgb,var(--hue) 28%,transparent);border-top:2px solid var(--hue);color:var(--text);font-size:11px;font-weight:500;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;padding:0 6px}
+.st-lane button:hover{background:color-mix(in srgb,var(--hue) 45%,transparent)}
+.st-head{position:absolute;top:0;bottom:0;width:2px;background:var(--text);pointer-events:none}
+.st-strips{display:flex;gap:2px;overflow-x:auto;padding:12px;touch-action:pan-x}
+.st-strip{flex:none;display:flex;flex-direction:column;align-items:center;gap:8px;width:76px;padding:8px 0;border-radius:8px;background:var(--controls)}
+.st-strip.master{margin-left:10px}
+.st-name{font-size:12px;font-weight:600;color:var(--hue,var(--text))}
+.st-body{display:flex;gap:6px;height:var(--h)}
+.st-meter{display:flex;gap:4px}
+.st-col{position:relative;width:9px;height:var(--h);background:linear-gradient(to top,var(--green) 0 77%,var(--yellow) 77% 91%,var(--red) 91%);-webkit-mask:repeating-linear-gradient(to top,#000 0 calc(var(--seg) - 2px),transparent 0 var(--seg));mask:repeating-linear-gradient(to top,#000 0 calc(var(--seg) - 2px),transparent 0 var(--seg))}
+.st-col::after{content:"";position:absolute;inset:0 0 auto;height:var(--unlit,100%);background:var(--raised)}
+.st-fader{position:relative;width:28px;height:var(--h);touch-action:none;cursor:ns-resize;background:repeating-linear-gradient(to bottom,transparent 0 34px,var(--off) 34px 35px) center/14px 100% no-repeat}
+.st-fader::before{content:"";position:absolute;left:12.5px;top:0;bottom:0;width:3px;background:var(--black)}
+.st-cap{position:absolute;left:0;width:28px;height:14px;border-radius:6px;background:var(--cap);top:calc((1 - var(--p)) * (var(--h) - 14px))}
+.st-keys{display:flex;gap:4px}
+.st-key{width:30px;height:26px;border-radius:8px;border:2px solid var(--black);color:#e4e4e7;font-size:11px;font-weight:700}
+.st-key:hover{background:var(--hover)}
+.st-key[aria-pressed=true]{background:color-mix(in srgb,var(--key) 30%,transparent);border-color:var(--key);color:var(--key)}
+.st-key.mute{--key:#f59e0b}.st-key.solo{--key:var(--accent)}
+.st-db{font-size:11px;color:var(--label)}
+.st-hint{padding:0 12px 10px;font-size:11px;color:var(--muted)}
+@media (max-height:520px){#studio{--h:110px;--seg:5px}.st-hint{display:none}.st-strips{padding:6px 12px}.st-strip{gap:5px;padding:5px 0}}
 
 #menu{grid-template-columns:minmax(0,6fr) minmax(0,5fr);gap:7vw;align-items:center;padding:max(6vh,env(safe-area-inset-top)) max(7vw,env(safe-area-inset-right)) max(6vh,env(safe-area-inset-bottom)) max(7vw,env(safe-area-inset-left));overflow:auto;touch-action:pan-y;background:linear-gradient(100deg,rgba(0,0,0,.9) 30%,rgba(0,0,0,.25))}
 h1{margin:0 0 .35em;font-size:clamp(3.2rem,9vw,8.5rem);line-height:.88;letter-spacing:-.03em;color:var(--amber)}
@@ -121,8 +163,21 @@ td:last-child{width:5em;font-size:.82rem;color:var(--amber)}
 <h2 id="pick">Préparation des sons…</h2>
 <div id="difficulty"></div>
 <ol id="levels"></ol>
+<button id="studioOpen">Studio : mixer les morceaux du jeu</button>
 </div>
 </main>
+<section id="studio" aria-label="Studio">
+<div class="st-bar">
+<strong>Studio</strong>
+<div class="st-seg" id="stTracks"></div>
+<button class="st-round" id="stPlay" aria-label="Pause"></button>
+<span class="st-clock"><b id="stBpm"></b> BPM · <span id="stSection"></span></span>
+<span class="st-end"><button class="st-chip" id="stReset">Remettre à plat</button><button class="st-chip" id="stQuit">Menu</button></span>
+</div>
+<div class="st-lane" id="stLane"></div>
+<div class="st-strips" id="stStrips"></div>
+<p class="st-hint">Glissez un fader, double-clic pour le remettre à 0 dB. Touches 1 à 9 : couper une piste, Espace : pause, cliquez une section pour y sauter.</p>
+</section>
 <div id="hud">
 <header>
 <div><span id="hudNo"></span><strong id="hudName"></strong><span class="switch"><button id="prev" aria-label="Niveau précédent">‹</button><button id="next" aria-label="Niveau suivant">›</button><span class="keys"><kbd>←</kbd><kbd>→</kbd>changer de niveau</span></span></div>
@@ -1034,8 +1089,8 @@ function glide(param, value, timeConstant) {
 }
 // The boss level strips the track one layer group per hit, down to the bare beat.
 const STRIP = [['pads', 'drone', 'sheen', 'air', 'braam'], ['stab', 'ost', 'm1'], ['seq'], ['sub', 'ride', 'open'], ['clap', 'snare', 'hats', 'clang']];
-const stripped = key => LEVELS[level].strip && STRIP.slice(0, hits).some(group => group.includes(key));
-const track = () => TRACKS[level], transpose = () => 2 ** ((track().root - ROOT) / 12), mixOf = key => stripped(key) ? 0 : track().mix?.[key] ?? 1;
+const stripped = key => !studio && LEVELS[level].strip && STRIP.slice(0, hits).some(group => group.includes(key));
+const track = () => TRACKS[level], transpose = () => 2 ** ((track().root - ROOT) / 12), mixOf = key => stripped(key) ? 0 : (track().mix?.[key] ?? 1) * desk(key);
 // Counter-bassline: a discreet four-bar support under the track, long notes on the off-beats, mostly the root.
 // Sixteenth step -> [semitones from the root, length in sixteenths, velocity].
 const BASS = [
@@ -1172,7 +1227,7 @@ function initMusic() {
 
 function trigger(buffer, dest, t, gain = 1, playbackRate = 1) {
   // With the music off only the beacon, decoy and sonar sounds are worth creating.
-  if (!musicOn && dest !== sources.target && dest !== sources.decoy && dest !== beaconBus) return;
+  if (!musicOn && !studio && dest !== sources.target && dest !== sources.decoy && dest !== beaconBus) return;
   const s = new AudioBufferSourceNode(ac, { buffer, playbackRate }), g = new GainNode(ac, { gain }); s.connect(g); g.connect(dest); s.start(t);
 }
 
@@ -1195,6 +1250,18 @@ function schedule() {
   for (; nextStep < ac.currentTime + .12; nextStep += sixteenth, step++) playStep(step, nextStep + (step % 2) * sixteenth * track().swing, sixteenth);
 }
 
+// Parts that hold a level between hits follow the arrangement each bar, and the studio's faders at once.
+function holdLevels(section, t, now = false) {
+  const tc = slow => now ? .04 : slow;
+  music.acidOut.gain.setTargetAtTime(.1 * section.acidMix * mixOf('seq') * (.5 + .5 * hits / HITS_PER_LEVEL), t, tc(1));
+  music.feedback.gain.setTargetAtTime(Math.min(section.echoFb * mixOf('echo'), .5), t, tc(1));
+  music.pads.gain.setTargetAtTime(section.pads * .025 * mixOf('pads'), t, tc(1.5));
+  music.droneLevel.gain.setTargetAtTime(.034 * mixOf('drone'), t, tc(2));
+  music.rumble.gain.setTargetAtTime(.7 * mixOf('rumble'), t, tc(1));
+  music.sheen.gain.setTargetAtTime(section.sheen * .75 * mixOf('sheen'), t, tc(2));
+  music.air.gain.setTargetAtTime(section.air * .09 * mixOf('air'), t, tc(2.5));
+  music.ostLevel.gain.setTargetAtTime(.07 * section.stab * mixOf('ost'), t, tc(2));
+}
 function playStep(i, t, sixteenth) {
   const bar = i % 16, beat = i % 4, barIndex = Math.floor(i / 16) % ARRANGEMENT.length;
   const section = ARRANGEMENT[barIndex], previous = ARRANGEMENT[(barIndex + ARRANGEMENT.length - 1) % ARRANGEMENT.length];
@@ -1207,15 +1274,11 @@ function playStep(i, t, sixteenth) {
     music.stabTone.frequency.exponentialRampToValueAtTime(section.stabTone, end);
     music.acidOsc.type = tr.voice;
     music.seqMetal.gain.setTargetAtTime(tr.metal ?? .3, t, 1); music.tube.delayTime.setTargetAtTime(1 / hz(tr.root + 24), t, 3);
-    music.acidOut.gain.setTargetAtTime(.1 * section.acidMix * mixOf('seq') * (.5 + .5 * hits / HITS_PER_LEVEL), t, 1);
+    holdLevels(section, t);
     music.acidClean.gain.setTargetAtTime(tr.drive < 2 ? 1 : 0, t, .5); music.acidDirty.gain.setTargetAtTime(tr.drive < 2 ? 0 : tr.drive / 4, t, .5);
-    music.feedback.gain.setTargetAtTime(Math.min(section.echoFb * mixOf('echo'), .5), t, 1);
     music.acidFilters[1].Q.setTargetAtTime(section.q * tr.q, t, 16 * sixteenth);
     music.acidDub.gain.setTargetAtTime(section.dubAcid * .3, t, .5);
     music.echo.delayTime.setValueAtTime(sixteenth * (tr.echoSteps ?? 3), t);
-    music.pads.gain.setTargetAtTime(section.pads * .025 * mixOf('pads'), t, 1.5);
-    music.droneLevel.gain.setTargetAtTime(.034 * mixOf('drone'), t, 2);
-    music.rumble.gain.setTargetAtTime(.7 * mixOf('rumble'), t, 1);
     // The choir moves one note per four-bar phrase and re-voices its top; each phrase opens its filter to a new height.
     const phrase = Math.floor(barIndex / 4), note = tr.padLine[phrase % tr.padLine.length];
     const top = tr.padVoicing[phrase % tr.padVoicing.length];
@@ -1227,8 +1290,6 @@ function playStep(i, t, sixteenth) {
     music.drone.forEach((o, k) => o.frequency.setTargetAtTime(hz(tr.root + 12 + 12 * (k >> 1)), t, 5));
     music.sheenTop.forEach(o => o.frequency.setTargetAtTime(hz(tr.root + 36), t, 5));
     music.carrier.frequency.setTargetAtTime(tr.ring, t, 6); music.airBand.frequency.setTargetAtTime(tr.air, t, 6);
-    music.sheen.gain.setTargetAtTime(section.sheen * .75 * mixOf('sheen'), t, 2);
-    music.air.gain.setTargetAtTime(section.air * .09 * mixOf('air'), t, 2.5);
     if (previous.padNote && !section.padNote && mixOf('clang')) trigger(bank.clang, music.clang, t, 1.5 * mixOf('clang'));
   }
   const kicker = bank[tr.kick];
@@ -1256,7 +1317,6 @@ function playStep(i, t, sixteenth) {
   }
   // Ostinato on the eighths, rising in with the stab; the flat sixth gives it menace. It follows the choir's phrase note.
   const ostinato = section.stab * mixOf('ost');
-  if (bar === 0) music.ostLevel.gain.setTargetAtTime(.07 * ostinato, t, 2);
   if (ostinato > .05 && bar % 2 === 0) {
     const n = [0, 0, 12, 0, 0, 8, 0, 7][bar >> 1] + tr.padLine[Math.floor(barIndex / 4) % tr.padLine.length];
     music.ost.forEach((o, k) => o.frequency.setValueAtTime(hz(tr.root + (k < 2 ? 24 : 12) + n), t));
@@ -1290,7 +1350,7 @@ function playStep(i, t, sixteenth) {
   const floor = section.sub > .05 || section.stab > .05 ? tr.stabFloor ?? 0 : 0, stab = Math.max(section.stab, floor) * mixOf('stab');
   if (stab > .05 && tr.stabSteps.includes(bar) && barIndex % tr.stabEvery === 0) trigger(bank[tr.stab], music.stab, t, stab * (.6 + .4 * hits / HITS_PER_LEVEL), rate);
   // A sparse M1 piano chord on an off-beat every four bars, left to ring in the hall and the echo.
-  const piano = section.stab * (stripped('m1') ? 0 : tr.m1Mix ?? 1);
+  const piano = section.stab * (stripped('m1') ? 0 : (tr.m1Mix ?? 1) * desk('m1'));
   if (piano > .05 && barIndex % 4 === 1 && bar === 2) trigger(bank.m1Piano, music.m1, t, piano, rate);
   if (piano > .05 && barIndex % 8 === 6 && bar === 10) trigger(bank.m1Piano, music.m1, t, piano * .6, rate * 2 ** (1 / 12));
   const metalHit = section.clang * clang;
@@ -2049,6 +2109,7 @@ const gyroLabel = () => $('gyro').textContent = 'Gyroscope ' + (gyroOn ? 'on' : 
 $('gyro').onclick = e => { e.target.blur(); gyroOn = !gyroOn; gyroYaw = null; localStorage.setItem('tir-aveugle.gyro', gyroOn ? '1' : '0'); gyroLabel(); enableGyro(); };
 gyroLabel();
 addEventListener('keydown', e => {
+  if (studio) { studioKey(e); return; }
   if (e.code === 'Space' && !finished) { e.preventDefault(); eyesKey = true; }
   if (e.repeat) return;
   if (e.code === 'ArrowLeft') switchLevel(-1);
@@ -2184,7 +2245,7 @@ renderer.setAnimationLoop(ms => {
     glide(occlusion.frequency, hidden ? 650 : 20000, .12);
     glide(ambience.gain, closed ? .03 : musicOn ? .05 : .12, .3);
     if (music) {
-      glide(music.gain.gain, musicOn ? closed ? settings().music : .6 : 0, .15);
+      glide(music.gain.gain, studio ? .6 * studioMaster() : musicOn ? closed ? settings().music : .6 : 0, .15);
       glide(music.eyes.frequency, closed ? 280 : 11500, closed ? .15 : .45);
       // Turning fast tightens the music around the beat; stillness and long listening open space; a miss strains it with metal.
       const turn = q.angleTo(lastLook) / Math.max(dt, 1e-3); lastLook.copy(q);
@@ -2195,7 +2256,7 @@ renderer.setAnimationLoop(ms => {
       glide(music.calm.gain, (1 - .6 * mood.agitation) * (1 - .35 * mood.depth), .3);
       glide(music.hallLevel.gain, .5 + .4 * mood.depth + .2 * mood.night, .5);
       glide(music.strain.gain, .6 * mood.tension, .2);
-      glide(music.kick.gain, musicOn && !closed ? .7 : 0, .1);
+      glide(music.kick.gain, studio ? .7 * studioMaster() : musicOn && !closed ? .7 : 0, .1);
     }
     const l = ac.listener;
     if (l.positionX) {
@@ -2240,6 +2301,133 @@ const musicLabel = () => $('music').textContent = 'Musique ' + (musicOn ? 'on' :
 function toggleMusic() { musicOn = !musicOn; localStorage.setItem('tir-aveugle.music', musicOn ? '1' : '0'); musicLabel(); }
 musicLabel();
 $('music').onclick = e => { e.target.blur(); toggleMusic(); };
+// ---------- Studio: the game's tracks on a mixer, in the DJ app's look ----------
+// Each channel scales parts the engine reads through mixOf; taps name the nodes its meter listens to.
+let studio = false, studioPaused = false, studioTaps = null;
+const CHANNELS = [
+  { name: 'Kick', parts: ['kick', 'rumble'], hue: '#38bdf8' },
+  { name: 'Hats', parts: ['hats', 'open'], hue: '#5ee0c8' },
+  { name: 'Clap', parts: ['clap', 'snare', 'crash'], hue: '#6f8ff7' },
+  { name: 'Ride', parts: ['ride'], hue: '#4ade80' },
+  { name: 'Basse', parts: ['sub'], taps: ['bassEnv'], hue: '#a78bfa' },
+  { name: 'Acid', parts: ['seq'], taps: ['acidOut'], hue: '#f59e0b' },
+  { name: 'Accords', parts: ['stab', 'm1', 'ost', 'braam'], taps: ['stab', 'm1', 'ostLevel', 'braam'], hue: '#34d399' },
+  { name: 'Nappes', parts: ['pads', 'drone', 'sheen', 'air'], taps: ['pads', 'droneLevel', 'sheen', 'air'], hue: '#f472b6' },
+  { name: 'Effets', parts: ['clang', 'echo'], hue: '#fb7185' },
+].map(c => ({ taps: c.parts, ...c, fader: .8, mute: false, solo: false, peak: 0, lag: 0 }));
+const MASTER = { name: 'Master', taps: [], fader: .8, peak: 0, lag: 0 };
+const SECTION_NAMES = [['Batterie', '#3b82f6'], ['Basse', '#22c55e'], ['Accords', '#22c55e'], ['Groove', '#ec4899'], ['Break', '#a855f7'], ['Retour', '#ec4899'], ['Sommet', '#ec4899'], ['Sortie', '#3b82f6']];
+// The fader's top fifth is boost: 0.8 of travel is unity gain, the top +3.9 dB.
+const faderGain = p => (p / .8) ** 2;
+const studioMaster = () => faderGain(MASTER.fader);
+function desk(key) {
+  const channel = studio && CHANNELS.find(c => c.parts.includes(key));
+  if (!channel) return 1;
+  return channel.mute || (CHANNELS.some(c => c.solo) && !channel.solo) ? 0 : faderGain(channel.fader);
+}
+const barNow = () => Math.floor(step / 16) % ARRANGEMENT.length;
+const remix = () => music && holdLevels(ARRANGEMENT[barNow()], ac.currentTime, true);
+const decibels = p => p ? (v => (v > 0 ? '+' : '') + v.toFixed(1))(20 * Math.log10(faderGain(p))) + ' dB' : '−∞';
+
+function strip(c, i) {
+  const keys = c === MASTER ? '' : `<span class="st-keys"><button class="st-key mute" data-mute="${i}" aria-pressed="false" aria-label="Couper ${c.name}">M</button><button class="st-key solo" data-solo="${i}" aria-pressed="false" aria-label="Solo ${c.name}">S</button></span>`;
+  return `<div class="st-strip${c === MASTER ? ' master' : ''}" style="--hue:${c.hue ?? 'var(--text)'}"><span class="st-name">${c.name}</span>
+    <div class="st-body"><div class="st-meter"><i class="st-col"></i><i class="st-col"></i></div>
+    <div class="st-fader" data-fader="${i}" role="slider" tabindex="0" aria-label="Volume ${c.name}" aria-valuemin="0" aria-valuemax="100"><span class="st-cap"></span></div></div>
+    ${keys}<span class="st-db"></span></div>`;
+}
+const strips = () => [...CHANNELS, MASTER];
+$('stStrips').innerHTML = strips().map(strip).join('');
+$('stTracks').innerHTML = TRACKS.map((t, i) => `<button class="st-chip" data-track="${i}" aria-pressed="false">${i + 1} ${t.name}</button>`).join('');
+$('stLane').innerHTML = SECTIONS.map((s, i) => `<button data-section="${i}" style="--bars:${s.bars};--hue:${SECTION_NAMES[i][1]}">${SECTION_NAMES[i][0]}</button>`).join('') + '<i class="st-head"></i>';
+const playIcon = paused => `<svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">${paused ? '<path d="M4 2l10 6-10 6z"/>' : '<path d="M3 2h4v12H3zM9 2h4v12H9z"/>'}</svg>`;
+
+function paintDesk() {
+  strips().forEach((c, i) => {
+    const el = $('stStrips').children[i], quiet = c !== MASTER && desk(c.parts[0]) === 0;
+    el.querySelector('.st-fader').style.setProperty('--p', c.fader);
+    el.querySelector('.st-fader').setAttribute('aria-valuenow', Math.round(c.fader * 100));
+    el.querySelector('.st-db').textContent = decibels(c.fader);
+    el.style.opacity = quiet ? .55 : 1;
+    if (c !== MASTER) { el.querySelector('.mute').setAttribute('aria-pressed', c.mute); el.querySelector('.solo').setAttribute('aria-pressed', c.solo); }
+  });
+  [...$('stTracks').children].forEach((b, i) => b.setAttribute('aria-pressed', i === level));
+  $('stPlay').innerHTML = playIcon(studioPaused); $('stPlay').setAttribute('aria-label', studioPaused ? 'Lecture' : 'Pause');
+  remix();
+}
+
+function studioTrack(i) { level = i; setWorld(WORLDS[i]); paintDesk(); }
+function openStudio(i = 0) {
+  if (!ac) initAudio();
+  ac.resume(); studio = true; studioPaused = false; finished = true; hits = HITS_PER_LEVEL;
+  document.body.classList.remove('sonar'); cubes.forEach(c => c.visible = false);
+  show('studio'); studioTrack(i); requestAnimationFrame(meters);
+}
+function closeStudio() { studio = false; hits = 0; if (studioPaused) ac.resume(); cubes.forEach(c => c.visible = true); toMenu(); }
+function pauseStudio() { studioPaused = !studioPaused; studioPaused ? ac.suspend() : ac.resume(); paintDesk(); }
+function toggleChannel(c, key) { c[key] = !c[key]; paintDesk(); }
+
+// Meters: two columns of 22 segments over 40 dB, the right one a step behind; readings fall back by half every 0.15 s.
+const wave = new Float32Array(2048);
+function meters(ms) {
+  if (!studio) return;
+  if (music && !studioTaps) studioTaps = strips().map(c => {
+    const a = new AnalyserNode(ac, { fftSize: 2048 });
+    (c === MASTER ? [master] : c.taps.map(name => music[name])).forEach(node => node.connect(a));
+    return a;
+  });
+  const dt = Math.min((ms - (meters.last ?? ms)) / 1000, .1); meters.last = ms;
+  strips().forEach((c, i) => {
+    let peak = 0;
+    if (studioTaps && !studioPaused) { studioTaps[i].getFloatTimeDomainData(wave); for (const v of wave) peak = Math.max(peak, Math.abs(v)); }
+    c.peak = Math.max(peak, c.peak * .5 ** (dt / .15)); c.lag += (c.peak - c.lag) * Math.min(dt * 8, 1);
+    // Parts run on quiet buses ahead of the master's compressor: channels read 12 dB hotter so a full part fills the meter.
+    const lit = level => Math.round(Math.min(Math.max((20 * Math.log10(level || 1e-6) + (c === MASTER ? 0 : 12) + 40) / 40, 0), 1) * 22);
+    const cols = $('stStrips').children[i].querySelectorAll('.st-col');
+    cols[0].style.setProperty('--unlit', `calc(${22 - lit(c.peak)} * var(--seg))`); cols[1].style.setProperty('--unlit', `calc(${22 - lit(c.lag)} * var(--seg))`);
+  });
+  const position = (step / 16 % ARRANGEMENT.length) / ARRANGEMENT.length;
+  $('stLane').lastChild.style.left = position * 100 + '%';
+  let bars = barNow(), k = 0; while (bars >= SECTIONS[k].bars) bars -= SECTIONS[k++].bars;
+  $('stSection').textContent = SECTION_NAMES[k][0]; $('stBpm').textContent = bpm.toFixed(1);
+  requestAnimationFrame(meters);
+}
+
+$('studioOpen').onclick = () => openStudio(0);
+$('stQuit').onclick = closeStudio;
+$('stPlay').onclick = pauseStudio;
+$('stReset').onclick = () => { strips().forEach(c => Object.assign(c, { fader: .8, mute: false, solo: false })); paintDesk(); };
+$('stTracks').onclick = e => { const b = e.target.closest('button'); if (b) studioTrack(+b.dataset.track); };
+$('stLane').onclick = e => {
+  const b = e.target.closest('button');
+  if (b) step = SECTIONS.slice(0, +b.dataset.section).reduce((sum, s) => sum + s.bars, 0) * 16 + Math.floor(step / 16 / ARRANGEMENT.length) * ARRANGEMENT.length * 16;
+};
+$('stStrips').onclick = e => {
+  const mute = e.target.closest('[data-mute]'), solo = e.target.closest('[data-solo]');
+  if (mute) toggleChannel(CHANNELS[mute.dataset.mute], 'mute');
+  if (solo) toggleChannel(CHANNELS[solo.dataset.solo], 'solo');
+};
+const faderOf = e => e.target.closest('[data-fader]'), channelOf = el => strips()[el.dataset.fader];
+function drag(e) {
+  const el = faderOf(e), box = el.getBoundingClientRect();
+  channelOf(el).fader = clamp(1 - (e.clientY - box.top - 7) / (box.height - 14), 0, 1); paintDesk();
+}
+$('stStrips').addEventListener('pointerdown', e => { if (faderOf(e)) { e.target.setPointerCapture(e.pointerId); drag(e); } });
+$('stStrips').addEventListener('pointermove', e => { if (faderOf(e) && e.target.hasPointerCapture(e.pointerId)) drag(e); });
+$('stStrips').addEventListener('dblclick', e => { if (faderOf(e)) { channelOf(faderOf(e)).fader = .8; paintDesk(); } });
+$('stStrips').addEventListener('keydown', e => {
+  const el = faderOf(e), nudge = { ArrowUp: .02, ArrowDown: -.02 }[e.key];
+  if (!el || !nudge) return;
+  e.preventDefault(); e.stopPropagation(); const c = channelOf(el); c.fader = clamp(c.fader + nudge, 0, 1); paintDesk();
+});
+function studioKey(e) {
+  if (e.repeat || e.target.closest?.('[data-fader]')) return;
+  const n = +e.key;
+  if (n >= 1 && n <= CHANNELS.length) toggleChannel(CHANNELS[n - 1], 'mute');
+  if (e.code === 'Space') { e.preventDefault(); pauseStudio(); }
+  if (e.code === 'Escape') closeStudio();
+}
+
 renderer.xr.addEventListener('sessionstart', () => { setQuality(true); renderer.xr.getSession().updateTargetFrameRate?.(72)?.catch(() => {}); refresh(); });
 renderer.xr.addEventListener('sessionend', () => { setQuality(coarse); cam.position.set(0, 1.6, 0); cam.rotation.set(0, 0, 0); toMenu(); });
 
