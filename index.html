@@ -150,6 +150,11 @@ td:last-child{width:5em;font-size:.82rem;color:var(--amber)}
 import * as THREE from 'three';
 import { ImprovedNoise } from 'three/addons/math/ImprovedNoise.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 
 const { DEG2RAD, clamp, randFloat, smoothstep: smooth } = THREE.MathUtils;
 const MIXED_HEIGHTS = [1.6, 3.9, .35, 1.6, .35, 3.9, 1.6, .35];
@@ -242,23 +247,23 @@ const lean = coarse || /OculusBrowser/.test(navigator.userAgent);
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 // Dynamic resolution: the pixel ratio drops while frames run late and climbs back once they are comfortably on time.
 const maxRatio = Math.min(devicePixelRatio, coarse ? 2 : 1.5);
-let pixelRatio = maxRatio, slowFor = 0, fastFor = 0;
+let pixelRatio = maxRatio, slowFor = 0, fastFor = 0, film;
 function pace(dt) {
   if (renderer.xr.isPresenting) return;
   slowFor = dt > 1 / 45 ? slowFor + dt : 0; fastFor = dt < 1 / 58 ? fastFor + dt : 0;
   const next = slowFor > .5 ? Math.max(pixelRatio - .25, .75) : fastFor > 4 ? Math.min(pixelRatio + .25, maxRatio) : pixelRatio;
-  if (next !== pixelRatio) { pixelRatio = next; slowFor = fastFor = 0; renderer.setPixelRatio(pixelRatio); }
+  if (next !== pixelRatio) { pixelRatio = next; slowFor = fastFor = 0; renderer.setPixelRatio(pixelRatio); film?.setPixelRatio(pixelRatio); }
 }
 renderer.setPixelRatio(pixelRatio); renderer.setSize(innerWidth, innerHeight); renderer.xr.enabled = true;
 // The Quest's mobile GPU renders 28% fewer pixels. Only read when a session starts.
 if (/OculusBrowser/.test(navigator.userAgent)) renderer.xr.setFramebufferScaleFactor(.85);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.shadowMap.enabled = true; renderer.shadowMap.autoUpdate = false; renderer.shadowMap.type = THREE.PCFShadowMap; document.body.appendChild(renderer.domElement);
+renderer.shadowMap.enabled = true; renderer.shadowMap.autoUpdate = false; renderer.shadowMap.type = lean ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap; document.body.appendChild(renderer.domElement);
 const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(75, innerWidth / innerHeight, .05, 400);
 cam.position.y = 1.6; cam.rotation.order = 'YXZ'; scene.add(cam);
 addEventListener('resize', () => {
   if (renderer.xr.isPresenting) return;
-  cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight);
+  cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); film?.setSize(innerWidth, innerHeight);
 });
 
 function canvasTexture(width, height, draw, colorSpace = THREE.SRGBColorSpace, options) {
@@ -2057,6 +2062,25 @@ addEventListener('blur', () => eyesKey = false);
 // ---------- Loop ----------
 let last = 0;
 let frame = 0;
+// Desktop only: bloom on what burns brightest, then a lens's falloff, fringes and grain. Phones and the Quest draw straight to the screen.
+const weaponPass = new RenderPass(viewScene, cam), grade = new ShaderPass({
+  uniforms: { tDiffuse: { value: null }, time },
+  vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float time; varying vec2 vUv;
+    void main() {
+      vec2 off = vUv - .5; float edge = dot(off, off);
+      vec3 color = vec3(texture2D(tDiffuse, vUv - off * edge * .012).r, texture2D(tDiffuse, vUv).g, texture2D(tDiffuse, vUv + off * edge * .012).b);
+      color *= 1. - smoothstep(.12, .7, edge) * .55;
+      color += (fract(sin(dot(vUv * 1e3 + fract(time * 7.), vec2(12.9898, 78.233))) * 43758.5453) - .5) * .035;
+      gl_FragColor = vec4(color, 1.);
+    }`,
+});
+weaponPass.clear = false; weaponPass.clearDepth = true;
+if (!lean) {
+  film = new EffectComposer(renderer, new THREE.WebGLRenderTarget(innerWidth * pixelRatio, innerHeight * pixelRatio, { type: THREE.HalfFloatType, samples: 4 }));
+  film.setPixelRatio(pixelRatio); film.setSize(innerWidth, innerHeight);
+  [new RenderPass(scene, cam), weaponPass, new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), .35, .5, .88), new OutputPass(), grade].forEach(pass => film.addPass(pass));
+}
 renderer.setAnimationLoop(ms => {
   // Clamped both ways: a timestamp going backwards would otherwise push NaN into the audio params and stop the loop.
   let dt = Math.min(Math.max((ms - last) / 1000, 0), .05); last = ms;
@@ -2180,6 +2204,7 @@ renderer.setAnimationLoop(ms => {
       [l.upX.value, l.upY.value, l.upZ.value] = up.toArray();
     } else { l.setPosition(...head.toArray()); l.setOrientation(...forward.toArray(), ...up.toArray()); }
   }
+  if (film && !renderer.xr.isPresenting) { weaponPass.enabled = !finished; film.render(); return; }
   renderer.render(scene, cam);
   if (!finished && !renderer.xr.isPresenting) { renderer.autoClear = false; renderer.clearDepth(); renderer.render(viewScene, cam); renderer.autoClear = true; }
 });
