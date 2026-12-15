@@ -68,7 +68,7 @@ ol em{font-style:normal;font-size:.82rem;line-height:1.25;text-align:right;font-
 #time{display:block;font-size:1.9rem;font-weight:200;line-height:1.1}
 #state span,#quit,#music,#gyro{padding:.3em .8em;background:rgba(0,0,0,.55);border-radius:4px}
 #energy{position:absolute;left:50%;bottom:calc(64px + env(safe-area-inset-bottom));width:180px;height:4px;margin-left:-90px;background:rgba(255,255,255,.15);border-radius:2px;overflow:hidden}
-#energy i{display:block;height:100%;background:var(--sound);transition:background .2s}
+#energy i{display:block;height:100%;transform-origin:left;background:var(--sound);transition:background .2s}
 #energy.low i{background:var(--miss)}
 #state{position:absolute;left:0;right:0;bottom:calc(26px + env(safe-area-inset-bottom));margin:0;text-align:center}
 kbd{font:inherit;padding:.1em .55em;border:1px solid;border-radius:4px}
@@ -905,7 +905,7 @@ function initAudio() {
   master.connect(ac.destination);
 
   // A short room tail helps front/back localisation, which bare HRTF does poorly.
-  const reverb = new ConvolverNode(ac, { buffer: noiseBuffer(ac, 1.6, 2, x => Math.pow(1 - x, 4)) });
+  const reverb = new ConvolverNode(ac, { buffer: noiseBuffer(ac, lean ? 1.1 : 1.6, 2, x => Math.pow(1 - x, 4)) });
   reverbSend = new GainNode(ac, { gain: .35 }); reverbSend.connect(reverb); reverb.connect(master);
 
   beaconBus = new GainNode(ac, { gain: 0 }); out(beaconBus, .25);
@@ -1101,7 +1101,7 @@ function initMusic() {
   };
   send(1, parts.stab); send(.6, parts.clang); send(.2, parts.clap);
   // One long dark hall for the melodic parts only, inside the tone sweep; the echo dissolves into it. No drums go in.
-  const hall = new ConvolverNode(ac, { buffer: noiseBuffer(ac, 2.5, coarse ? 1 : 2, x => (1 - x) ** 3) });
+  const hall = new ConvolverNode(ac, { buffer: noiseBuffer(ac, lean ? 1.8 : 2.5, lean ? 1 : 2, x => (1 - x) ** 3) });
   const hallLevel = bus(.5, lowpass); hall.connect(filter(ac, filter(ac, hallLevel, { type: 'highpass', f: 350 }), { f: 2800 }));
   const toHall = (level, source) => source.connect(bus(level, hall));
   toHall(.5, stabTone); toHall(.35, acidOut); toHall(.4, parts.clang); toHall(.3, echo); toHall(.7, parts.m1); send(.5, parts.m1);
@@ -1114,6 +1114,8 @@ function initMusic() {
 }
 
 function trigger(buffer, dest, t, gain = 1, playbackRate = 1) {
+  // With the music off only the beacon, decoy and sonar sounds are worth creating.
+  if (!musicOn && dest !== sources.target && dest !== sources.decoy && dest !== beaconBus) return;
   const s = new AudioBufferSourceNode(ac, { buffer, playbackRate }), g = new GainNode(ac, { gain }); s.connect(g); g.connect(dest); s.start(t);
 }
 
@@ -1499,18 +1501,20 @@ async function render(seconds, channels, build) {
 const variants = (n, seconds, channels, build) => Promise.all([...Array(n)].map(() => render(seconds, channels, build)));
 
 const bank = {};
+// Every render starts at once (the 16 s ambience first, it is the longest); nothing waits on another.
+const one = (seconds, build) => variants(1, seconds, 1, build).then(([buffer]) => buffer);
 const bankReady = (async () => {
-  [bank.shot, bank.hitImpact, bank.ground, bank.deflect, bank.denied, bank.levelUp, bank.win, bank.reward] = await Promise.all([
+  const ambience = render(AMBIENCE_LOOP + 2, 2, suitAmbience);
+  const sets = Promise.all([
     variants(4, 1.3, 2, SOUNDS.shot), variants(3, 1.6, 1, SOUNDS.hitImpact), variants(3, 1, 1, SOUNDS.ground), variants(3, 1, 1, SOUNDS.deflect),
     variants(1, .5, 2, SOUNDS.denied), variants(1, 3, 2, SOUNDS.levelUp), variants(1, 5, 2, SOUNDS.win),
     Promise.all([0, 1, 2, 3, 4].map(s => render(1, 2, reward(s)))),
   ]);
-  [bank.kick] = await variants(1, .9, 1, SOUNDS.kick); [bank.hat] = await variants(1, .2, 1, SOUNDS.hat); [bank.ride] = await variants(1, .8, 1, SOUNDS.ride); [bank.crash] = await variants(1, 2, 1, SOUNDS.crash); [bank.openHat] = await variants(1, .3, 1, SOUNDS.openHat); [bank.clap] = await variants(1, .3, 1, SOUNDS.clap); [bank.stab] = await variants(1, .5, 1, SOUNDS.stab); [bank.clang] = await variants(1, .6, 1, SOUNDS.clang);
-  [[bank.tick], [bank.dubKick], [bank.shaker], [bank.dubChord], [bank.boom], [bank.iron], [bank.crushHat], [bank.bell], [bank.blip], [bank.snare], [bank.m1Piano], [bank.braam], [bank.ping]] = await Promise.all([
-    variants(1, .1, 1, SOUNDS.tick), variants(1, .7, 1, SOUNDS.dubKick), variants(1, .15, 1, SOUNDS.shaker), variants(1, .9, 1, SOUNDS.dubChord), variants(1, 1.2, 1, SOUNDS.boom),
-    variants(1, .5, 1, SOUNDS.iron), variants(1, .1, 1, SOUNDS.crushHat), variants(1, 1.6, 1, SOUNDS.bell), variants(1, .2, 1, SOUNDS.blip), variants(1, .3, 1, SOUNDS.snare), variants(1, 2, 1, SOUNDS.m1Piano), variants(1, 3.2, 1, SOUNDS.braam), variants(1, .35, 1, SOUNDS.ping),
-  ]);
-  bank.ambience = seamless(await render(AMBIENCE_LOOP + 2, 2, suitAmbience), AMBIENCE_LOOP, 2);
+  const singles = Object.entries({ kick: .9, hat: .2, ride: .8, crash: 2, openHat: .3, clap: .3, stab: .5, clang: .6, tick: .1, dubKick: .7, shaker: .15, dubChord: .9,
+    boom: 1.2, iron: .5, crushHat: .1, bell: 1.6, blip: .2, snare: .3, m1Piano: 2, braam: 3.2, ping: .35 }).map(([name, seconds]) => one(seconds, SOUNDS[name]).then(buffer => bank[name] = buffer));
+  [bank.shot, bank.hitImpact, bank.ground, bank.deflect, bank.denied, bank.levelUp, bank.win, bank.reward] = await sets;
+  await Promise.all(singles);
+  bank.ambience = seamless(await ambience, AMBIENCE_LOOP, 2);
   document.body.classList.add('ready'); $('pick').textContent = 'Choisissez un niveau';
 })();
 
@@ -1881,6 +1885,13 @@ function ping() {
   trigger(bank.ping, beaconBus, lastPing, .4);
   trigger(bank.ping, sources.target, lastPing + 2 * targetPosition().distanceTo(head) / 86, 1.4, .97);
 }
+const energyBar = $('energy'), energyFill = energyBar.firstChild;
+let shownEnergy = '';
+function showEnergy(hidden, percent, low) {
+  const key = `${hidden}${percent}${low}`;
+  if (key === shownEnergy) return;
+  shownEnergy = key; energyBar.hidden = hidden; energyFill.style.transform = `scaleX(${percent / 100})`; energyBar.classList.toggle('low', low);
+}
 let pingHeld = false, eyesKey = false, eyesLatched = false, eyesWereClosed = false, veilAmount = 0, focus = 0, stickHeld = false;
 const hands = [0, 1].map(i => {
   const c = renderer.xr.getController(i); scene.add(c);
@@ -1985,7 +1996,8 @@ addEventListener('blur', () => eyesKey = false);
 let last = 0;
 let frame = 0;
 renderer.setAnimationLoop(ms => {
-  let dt = Math.min((ms - last) / 1000, .05); last = ms;
+  // Clamped both ways: a timestamp going backwards would otherwise push NaN into the audio params and stop the loop.
+  let dt = Math.min(Math.max((ms - last) / 1000, 0), .05); last = ms;
   pace(dt);
   // Hit stop: the world nearly freezes for a beat on impact.
   if (hitStop > 0) { hitStop -= dt; dt *= .05; }
@@ -1998,7 +2010,7 @@ renderer.setAnimationLoop(ms => {
   energy = wantClosed && !exhausted ? Math.max(energy - dt / span, 0) : Math.min(energy + dt / 5, 1);
   if (energy === 0) { exhausted = true; eyesLatched = false; } else if (exhausted && energy > .25) exhausted = false;
   const closed = wantClosed && !exhausted;
-  $('energy').hidden = span === Infinity || finished; $('energy').firstChild.style.width = energy * 100 + '%'; $('energy').classList.toggle('low', exhausted);
+  showEnergy(span === Infinity || finished, Math.round(energy * 100), exhausted);
   // Drift: while listened to, the target slides up to 20 degrees either way along its ring, between its neighbours.
   if (closed && LEVELS[level].drift && cubes[target]) { listened += dt; const u = cubes[target].userData; u.home.copy(u.base).applyAxisAngle(THREE.Object3D.DEFAULT_UP, .35 * Math.sin(listened * .8)); }
   if (closed !== eyesWereClosed) { document.body.classList.toggle('listening', closed); eyesButton.textContent = closed ? 'Rouvrir les yeux' : 'Fermer les yeux'; navigator.vibrate?.(8); }
