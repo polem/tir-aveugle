@@ -1,4 +1,4 @@
-import { ROOT, comb, crackle, crush, filter, hiss, hz, metal, noiseBuffer, osc, pan, ringMod, shaper } from './dsp';
+import { type Build, ROOT, comb, crackle, crush, filter, hiss, hz, metal, noiseBuffer, osc, pan, ringMod, shaper } from './dsp';
 import { randFloat } from '../util';
 
 export const SOUNDS = {
@@ -138,9 +138,9 @@ export const SOUNDS = {
     braam(ctx, o, 2.1, [73.4, 110, 146.8, 164.8], 2.6);
     for (let i = 0; i < 14; i++) osc(ctx, pan(ctx, o, randFloat(-.9, .9)), { t: 2.1 + randFloat(0, .4), f: randFloat(2200, 6000), peak: .012, attack: .8, decay: 1.8 });
   },
-};
+} satisfies Record<string, Build>;
 
-function braam(ctx, o, t, chord, decay) {
+function braam(ctx: BaseAudioContext, o: AudioNode, t: number, chord: number[], decay: number) {
   osc(ctx, shaper(ctx, o, 2.5), { t, f: 50, to: 27, glide: .6, peak: 1, decay: decay * .7 });
   const body = filter(ctx, shaper(ctx, o, 3), { f: 180, to: 1600, t, glide: .25, q: 3 });
   chord.forEach(f => [-14, 14].forEach(d => osc(ctx, pan(ctx, body, d / 20), { type: 'sawtooth', t, f, detune: d, peak: .1, attack: .02, decay })));
@@ -148,7 +148,7 @@ function braam(ctx, o, t, chord, decay) {
 }
 
 // "Target neutralised": a burst of data blips and a filtered low swell that both get brighter with every hit.
-export function reward(step) {
+export function reward(step: number): Build {
   return (ctx, o) => {
     const data = filter(ctx, ringMod(ctx, o, 730), { f: 7000 });
     for (let i = 0; i < 4 + step * 2; i++) osc(ctx, pan(ctx, data, i % 2 ? .7 : -.7), { type: 'square', t: i * .028, f: randFloat(1400, 3800), peak: .12, decay: .02 });
@@ -159,7 +159,7 @@ export function reward(step) {
 
 // Inside the suit: life-support hum, a soft steady airflow, a far seismic rumble and sparse electronics.
 export const AMBIENCE_LOOP = 14;
-export function suitAmbience(ctx, o) {
+export function suitAmbience(ctx: BaseAudioContext, o: AudioNode) {
   const seconds = AMBIENCE_LOOP + 2, hum = filter(ctx, o, { f: 280 });
   [[48, -.4, .5], [48.4, .4, .5], [96, -.2, .2], [96.6, .2, .2], [144.3, 0, .08]].forEach(([frequency, p, gain]) => {
     const drone = new OscillatorNode(ctx, { frequency }), g = new GainNode(ctx, { gain });
@@ -173,7 +173,7 @@ export function suitAmbience(ctx, o) {
 }
 
 // Crossfades the rendered tail over the head so the loop has no seam.
-export function seamless(b, seconds, fade) {
+export function seamless(b: AudioBuffer, seconds: number, fade: number) {
   const len = Math.round(seconds * b.sampleRate), f = Math.round(fade * b.sampleRate), outB = new AudioBuffer({ numberOfChannels: b.numberOfChannels, length: len, sampleRate: b.sampleRate });
   for (let c = 0; c < b.numberOfChannels; c++) {
     const src = b.getChannelData(c), dst = outB.getChannelData(c);

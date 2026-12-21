@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { bumpMaps, canvasTexture } from './textures';
 import { lean, renderer } from './renderer';
 import { tint } from './scratch';
+import type { Part, RockMaterial, Surface, World } from '../config/worlds';
 
 export const grain = canvasTexture(256, 256, ctx => {
   ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, 256, 256);
@@ -25,17 +26,17 @@ grain.anisotropy = ANISOTROPY; if (!lean) regolith.anisotropy = ANISOTROPY;
 
 // Surfaces: photo-scanned maps fetched on a world's first visit. Until they land, and if they never do, the procedural grain stands in.
 // gain is the inverse of a colour map's mean: palette colours are multiplied by it, so a photo brings its grain and the world keeps its own colours.
-const probe = document.createElement('canvas').getContext('2d', { willReadFrequently: true }); probe.canvas.width = probe.canvas.height = 8;
-export function gainOf(image) {
+const probe = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!; probe.canvas.width = probe.canvas.height = 8;
+export function gainOf(image: CanvasImageSource) {
   probe.drawImage(image, 0, 0, 8, 8);
   const px = probe.getImageData(0, 0, 8, 8).data, mean = new THREE.Color(0);
   for (let i = 0; i < px.length; i += 4) mean.add(tint.setRGB(px[i] / 255, px[i + 1] / 255, px[i + 2] / 255, THREE.SRGBColorSpace));
   return mean.setRGB(64 / mean.r, 64 / mean.g, 64 / mean.b);
 }
 export const white = canvasTexture(1, 1, ctx => { ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, 1, 1); }, THREE.NoColorSpace);
-export const PLAIN = { map: grain, normalMap: regolith, arm: white, gain: gainOf(grain.image) };
-export const PHOTOS = 'textures/', photos = {};
-export const photo = (slug, kind) => photos[slug + kind] ??= new THREE.ImageLoader().loadAsync(`${PHOTOS}${slug}/${slug}_${kind}_${lean ? 512 : '1k'}.jpg`).then(image => {
+export const PLAIN: Surface = { map: grain, normalMap: regolith, arm: white, gain: gainOf(grain.image) };
+export const PHOTOS = 'textures/', photos: Record<string, Promise<THREE.Texture>> = {};
+export const photo = (slug: string, kind: string) => photos[slug + kind] ??= new THREE.ImageLoader().loadAsync(`${PHOTOS}${slug}/${slug}_${kind}_${lean ? 512 : '1k'}.jpg`).then(image => {
   const map = new THREE.Texture(image);
   map.colorSpace = kind === 'diff' ? THREE.SRGBColorSpace : THREE.NoColorSpace; map.wrapS = map.wrapT = THREE.RepeatWrapping; map.needsUpdate = true;
   // Anisotropic filtering multiplies the fetches: lean devices pay for it on the colour map only.
@@ -44,12 +45,12 @@ export const photo = (slug, kind) => photos[slug + kind] ??= new THREE.ImageLoad
 });
 // arm packs occlusion, roughness and metalness in the channels three.js reads them from.
 // The ground fills nearly half of every frame: lean devices shade it with its colour map alone.
-export const PARTS = lean ? { soil: ['diff'], stone: ['diff'], deck: ['diff', 'nor_gl'] } : { soil: ['diff', 'nor_gl', 'arm'], stone: ['diff', 'nor_gl'], deck: ['diff', 'nor_gl', 'arm'] };
-export const photosOf = world => Object.values(world?.skin ?? {}).flatMap(part => part === PLAIN ? [] : [part.map, part.normalMap, part.arm]);
+export const PARTS: Record<Part, string[]> = lean ? { soil: ['diff'], stone: ['diff'], deck: ['diff', 'nor_gl'] } : { soil: ['diff', 'nor_gl', 'arm'], stone: ['diff', 'nor_gl'], deck: ['diff', 'nor_gl', 'arm'] };
+export const photosOf = (world: World | undefined) => Object.values(world?.skin ?? {}).flatMap(part => part === PLAIN ? [] : [part.map, part.normalMap, part.arm]);
 
 // World-space triplanar mapping for meshes without usable UVs: rocks, crags and vaults share one texel density whatever their scale.
 // The tile size is a uniform, so materials that differ only by it share one program.
-export function triplanar(material, size) {
+export function triplanar<M extends THREE.Material>(material: M, size: number) {
   material.onBeforeCompile = shader => {
     shader.uniforms.triSize = { value: size };
     shader.vertexShader = 'uniform float triSize;\nvarying vec3 vTri;\n' + shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
@@ -75,4 +76,4 @@ export function triplanar(material, size) {
   };
   material.customProgramCacheKey = () => 'triplanar'; return material;
 }
-export const rocky = (world, material, size = world.stone[1]) => { (world.stones ??= []).push([material, material.color.clone()]); return triplanar(material, size); };
+export const rocky = <M extends RockMaterial>(world: World, material: M, size = world.stone[1]) => { (world.stones ??= []).push([material, material.color.clone()]); return triplanar(material, size); };

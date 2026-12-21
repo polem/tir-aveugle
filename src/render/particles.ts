@@ -3,11 +3,13 @@ import { radial } from './textures';
 import { scene } from './renderer';
 
 export const GRAVITY = 6, SLUG_SPEED = 70;
-export const cycle = items => { let i = 0; return () => items[i++ % items.length]; };
+export const cycle = <T>(items: T[]) => { let i = 0; return () => items[i++ % items.length]; };
 export const softDot = radial(64, [[0, '#fff'], [1, 'rgba(255,255,255,0)']]);
 // All particles share one instanced draw. Premultiplied output lets additive sparks and alpha-blended dust mix in it.
-export const particles = [...Array(64)].map(() => ({ position: new THREE.Vector3(), velocity: new THREE.Vector3(), color: new THREE.Color(), age: 1, life: 0 }));
-const sparkGeo = new THREE.InstancedBufferGeometry().copy(new THREE.PlaneGeometry(1, 1));
+export interface Particle { position: THREE.Vector3; velocity: THREE.Vector3; color: THREE.Color; age: number; life: number; size: number; grow: number; gravity: number; opacity: number; additive: boolean }
+export interface Emission { color: THREE.ColorRepresentation; size: number; life: number; grow?: number; gravity?: number; additive?: boolean; opacity?: number; spread?: number; lift?: number; push?: THREE.Vector3 }
+export const particles = [...Array(64)].map((): Particle => ({ position: new THREE.Vector3(), velocity: new THREE.Vector3(), color: new THREE.Color(), age: 1, life: 0, size: 0, grow: 0, gravity: 0, opacity: 0, additive: false }));
+const sparkGeo = (new THREE.InstancedBufferGeometry() as THREE.BufferGeometry).copy(new THREE.PlaneGeometry(1, 1));
 export const sparkAt = new THREE.InstancedBufferAttribute(new Float32Array(particles.length * 4), 4), sparkTint = new THREE.InstancedBufferAttribute(new Float32Array(particles.length * 4), 4);
 sparkGeo.setAttribute('at', sparkAt); sparkGeo.setAttribute('tint', sparkTint);
 export const sparks = new THREE.Mesh(sparkGeo, new THREE.ShaderMaterial({
@@ -18,7 +20,7 @@ export const sparks = new THREE.Mesh(sparkGeo, new THREE.ShaderMaterial({
 }));
 sparks.frustumCulled = false; scene.add(sparks);
 const nextParticle = cycle(particles);
-export function emit(position, { color, size, life, grow = 0, gravity = 0, additive = false, opacity = 1, spread = 0, lift = 0, push }) {
+export function emit(position: THREE.Vector3, { color, size, life, grow = 0, gravity = 0, additive = false, opacity = 1, spread = 0, lift = 0, push }: Emission) {
   const p = nextParticle();
   p.velocity.randomDirection().multiplyScalar(spread); p.velocity.y = Math.abs(p.velocity.y) + lift;
   if (push) p.velocity.add(push);

@@ -1,17 +1,17 @@
-import { ac, beaconBus, sources } from './audio/engine';
-import { state } from './state';
-import { LEVELS } from './config/levels';
-import { trigger } from './audio/music';
-import { bank } from './audio/bank';
-import { targetPosition } from './render/drones';
-import { head } from './render/scratch';
-import { $, clamp } from './util';
-import { cam, coarse, renderer, scene } from './render/renderer';
-import { makeWeapon, view } from './game/weapon';
-import { shoot } from './game/shoot';
-import { gyroOn } from './input/gyro';
-import { studioKey } from './studio';
-import { switchLevel } from './game/game';
+import { ac, beaconBus, sources } from '../audio/engine';
+import { state } from '../state';
+import { LEVELS } from '../config/levels';
+import { trigger } from '../audio/music';
+import { bank } from '../audio/bank';
+import { targetPosition } from '../render/drones';
+import { head } from '../render/scratch';
+import { $, clamp } from '../util';
+import { cam, coarse, renderer, scene } from '../render/renderer';
+import { makeWeapon, view } from '../game/weapon';
+import { shoot } from '../game/shoot';
+import { gyroOn } from './gyro';
+import { studioKey } from '../studio';
+import { switchLevel } from '../game/game';
 
 // Sonar: a ping leaves the player (eyes closed, at most once a second); the target answers with an echo delayed by its
 // distance (sound slowed fourfold so the delay is audible) and spatialised from where it is.
@@ -21,9 +21,9 @@ export function ping() {
   trigger(bank.ping, beaconBus, state.lastPing, .4);
   trigger(bank.ping, sources.target, state.lastPing + 2 * targetPosition().distanceTo(head) / 86, 1.4, .97);
 }
-const energyBar = $('energy'), energyFill = energyBar.firstChild;
+const energyBar = $('energy'), energyFill = energyBar.firstChild as HTMLElement;
 let shownEnergy = '';
-export function showEnergy(hidden, percent, low) {
+export function showEnergy(hidden: boolean, percent: number, low: boolean) {
   const key = `${hidden}${percent}${low}`;
   if (key === shownEnergy) return;
   shownEnergy = key; energyBar.hidden = hidden; energyFill.style.transform = `scaleX(${percent / 100})`; energyBar.classList.toggle('low', low);
@@ -42,8 +42,8 @@ export const weapons = [view, ...hands.map(c => c.userData.weapon)];
 const dom = renderer.domElement; let dragged = 0, dragAim = false, lastX = 0, lastY = 0;
 // Touch: one finger aims (faster, finer with the gyro on); a short tap fires; a second finger landing mid-aim fires too.
 const MOUSE_SENS = .003, touchSens = () => gyroOn ? .004 : .0055;
-let aimId = null, downX = 0, downY = 0, downAt = 0;
-function look(dx, dy, sens) { cam.rotation.y -= dx * sens; cam.rotation.x = clamp(cam.rotation.x - dy * sens, -1.2, 1.2); }
+let aimId: number | null = null, downX = 0, downY = 0, downAt = 0;
+function look(dx: number, dy: number, sens: number) { cam.rotation.y -= dx * sens; cam.rotation.x = clamp(cam.rotation.x - dy * sens, -1.2, 1.2); }
 dom.addEventListener('pointerdown', e => {
   if (e.pointerType === 'touch') {
     if (aimId !== null) { if (ac) shoot(cam); return; }
@@ -105,4 +105,4 @@ addEventListener('blur', () => eyesKey = false);
 const musicLabel = () => $('music').textContent = 'Musique ' + (state.musicOn ? 'on' : 'off') + (coarse ? '' : ' (M)');
 function toggleMusic() { state.musicOn = !state.musicOn; localStorage.setItem('tir-aveugle.music', state.musicOn ? '1' : '0'); musicLabel(); }
 musicLabel();
-$('music').onclick = e => { e.target.blur(); toggleMusic(); };
+$('music').onclick = e => { (e.target as HTMLElement).blur(); toggleMusic(); };

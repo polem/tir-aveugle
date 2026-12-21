@@ -16,7 +16,7 @@ ear.renderOrder = 20; scene.add(ear);
 // graduated horizon, its long tick on the starting direction. No cube, no scenery. Painted textures keep the lines crisp and glowing.
 export const guide = (() => {
   const CYAN = 'rgba(159,227,255,', TAU = Math.PI * 2, group = new THREE.Group();
-  const layer = (geo, map, place) => {
+  const layer = (geo: THREE.BufferGeometry, map: THREE.Texture, place: (mesh: THREE.Mesh) => void) => {
     map.anisotropy = ANISOTROPY;
     const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthTest: false, depthWrite: false, fog: false, toneMapped: false, side: THREE.DoubleSide }));
     mesh.renderOrder = 15; mesh.frustumCulled = false; place(mesh); group.add(mesh);
@@ -49,30 +49,30 @@ export const guide = (() => {
   return group;
 })();
 
-export function plate(ctx) {
+export function plate(ctx: CanvasRenderingContext2D) {
   const { width, height } = ctx.canvas;
   ctx.clearRect(0, 0, width, height); ctx.beginPath();
-  [[28, 3], [width - 3, 3], [width - 3, height - 28], [width - 28, height - 3], [3, height - 3], [3, 28]].forEach(c => ctx.lineTo(...c)); ctx.closePath();
+  ([[28, 3], [width - 3, 3], [width - 3, height - 28], [width - 28, height - 3], [3, height - 3], [3, 28]] satisfies [number, number][]).forEach(c => ctx.lineTo(...c)); ctx.closePath();
   ctx.fillStyle = 'rgba(6,6,8,.82)'; ctx.fill(); ctx.strokeStyle = 'rgba(79,224,255,.75)'; ctx.lineWidth = 3; ctx.stroke();
   ctx.save(); ctx.clip(); ctx.fillStyle = 'rgba(79,224,255,.05)'; for (let y = 0; y < height; y += 6) ctx.fillRect(0, y, width, 2); ctx.restore();
   ctx.textAlign = 'center';
 }
-export function text(ctx, str, x, y, size, color = BONE, weight = 400) {
+export function text(ctx: CanvasRenderingContext2D, str: string, x: number, y: number, size: number, color = BONE, weight = 400) {
   ctx.font = `${weight} ${size}px ${FONT}`; ctx.fillStyle = color; ctx.fillText(str, x, y, ctx.canvas.width - 60);
 }
 
-export const panelTex = canvasTexture(640, 400), panelCtx = panelTex.image.getContext('2d');
+export const panelTex = canvasTexture(640, 400), panelCtx = panelTex.image.getContext('2d')!;
 export const panel = sprite(panelTex);
 panel.position.set(0, 3.3, -4); panel.scale.set(3.2, 2, 1); scene.add(panel);
 
 // The clock has its own small texture so the big panel is not re-uploaded every second in VR.
-export const clockTex = canvasTexture(256, 64), clockCtx = clockTex.image.getContext('2d'), clockFace = sprite(clockTex);
+export const clockTex = canvasTexture(256, 64), clockCtx = clockTex.image.getContext('2d')!, clockFace = sprite(clockTex);
 clockFace.position.set(0, 3.01, -3.98); clockFace.scale.set(1.28, .32, 1); scene.add(clockFace);
 
-const bannerTex = canvasTexture(768, 256), bannerCtx = bannerTex.image.getContext('2d');
+const bannerTex = canvasTexture(768, 256), bannerCtx = bannerTex.image.getContext('2d')!;
 export const banner = sprite(bannerTex, { depthTest: false });
 banner.renderOrder = 30; banner.scale.set(1.8, .6, 1); banner.visible = false; scene.add(banner);
-export function announce(over, title, sub) {
+export function announce(over: string, title: string, sub: string) {
   plate(bannerCtx); text(bannerCtx, over, 384, 62, 30); text(bannerCtx, title, 384, 150, 84, AMBER, 800); text(bannerCtx, sub, 384, 212, 30);
   bannerTex.needsUpdate = true; state.bannerTime = 3;
 }

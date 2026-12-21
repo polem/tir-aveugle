@@ -5,7 +5,6 @@ export const coarse = matchMedia('(pointer: coarse)').matches;
 export const lean = coarse || /OculusBrowser/.test(navigator.userAgent);
 // Desktop draws through the composer, whose SMAA pass smooths edges: a multisampled canvas would only add a resolve.
 export const renderer = new THREE.WebGLRenderer({ antialias: lean });
-// Dynamic resolution: the pixel ratio drops while frames run late and climbs back once they are comfortably on time.
 export const maxRatio = Math.min(devicePixelRatio, coarse ? 2 : 1.5);
 renderer.setPixelRatio(maxRatio); renderer.setSize(innerWidth, innerHeight); renderer.xr.enabled = true;
 // The Quest's mobile GPU renders 28% fewer pixels. Only read when a session starts.

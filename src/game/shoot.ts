@@ -14,7 +14,7 @@ import { kickTimes, mood } from '../audio/music';
 import { deflect, explode } from './effects';
 import { height } from '../render/terrain';
 
-export function shoot(obj) {
+export function shoot(obj: THREE.Object3D) {
   if (!ac || !bank.ambience) return;
   if (state.finished) { if (state.bannerTime > 0 || !results.length) return; startGame(firstLevel); return; }
   if (state.hits === HITS_PER_LEVEL) return;

@@ -1,9 +1,54 @@
+import type * as THREE from 'three';
+
+type Vec3 = [x: number, y: number, z: number];
+export type SkyKind = 'cumulus' | 'overcast';
+/** A planet seen in the sky. */
+export interface Body { at: Vec3; size: number; bands: string[]; rings?: string; clouds?: string; daylit?: boolean }
+/** A photo-scanned surface, or the procedural stand-in; gain balances the map's mean colour against the world's palette. */
+export interface Surface { map: THREE.Texture; normalMap?: THREE.Texture; arm: THREE.Texture; gain: THREE.Color }
+export type Part = 'soil' | 'stone' | 'deck';
+export type RockMaterial = THREE.MeshStandardMaterial | THREE.MeshLambertMaterial;
+
+export interface World {
+  land?: false;
+  ground: [base: number, dark: number, ejecta: number];
+  soil?: [slug: string, tile: number];
+  stone: [slug: string, tile: number];
+  deck?: [slug: string, tile: number];
+  exposure: number;
+  roughness: number;
+  rock: number;
+  rockRoughness: number;
+  pad: number;
+  dust: number;
+  bounce: [color: number, level: number];
+  ambient: number;
+  relief: number;
+  stars: [count: number, size: number, color: number];
+  sky: [stop: number, color: string][];
+  fog: [color: number, density: number];
+  clouds: [kind: SkyKind, color: string, cover: number, turn: number];
+  glow?: { map: 'cracks' | 'caustics'; color: number; level: number };
+  sun: { color: number; intensity: number; dir: Vec3; size: number };
+  twin?: { color: number; dir: Vec3; size: [width: number, height: number]; rotation?: number };
+  body?: Body;
+  // Filled in at run time: the prefiltered environment, the baked sunlight per ground vertex, the surfaces once
+  // fetched, the materials that take the stone surface, and the world's own scenery once built.
+  envMap?: THREE.Texture;
+  lit?: Uint8Array;
+  skin?: Record<Part, Surface>;
+  stones?: [RockMaterial, THREE.Color][];
+  deckMat?: THREE.MeshStandardMaterial;
+  glowMap?: THREE.Texture;
+  scenery?: THREE.Object3D;
+}
+
 // One place per level. ground: [base, dark patches, crater ejecta]; relief scales the terrain height, rocks included; land: false drops the terrain.
 // sky: gradient stops from the zenith (0) through the horizon (.5) to the nadir (1). fog: [colour, exp² density]. ambient: light falling from the sky. glow: emissive map of the ground.
 // clouds: [photographed sky, colour, cover, turn]; a world without land sees them mirrored below the horizon.
 // soil, stone and deck name a photo-scanned surface and the metres one tile covers. exposure is the tone mapping exposure.
 // sun.size and twin.size are sprite sizes at 300 m; twin is a second disc sharing the sun's light. body.at is the planet's position, body.rings a ring colour, body.daylit a planet seen through a lit sky.
-export const WORLDS = [
+export const WORLDS: World[] = [
   // Desert at dusk.
   { ground: [0xd9a066, 0xa8683a, 0xf0d2a4], soil: ['gravelly_sand', 2.5], stone: ['cliff_side', 5], exposure: 1.1, roughness: 1, rock: 0xb07c54, rockRoughness: .95, pad: 0xe6c79c, dust: 0xc9955c, bounce: [0xb98250, 2.2], ambient: 0x3a2a5c, relief: 1, stars: [500, 1.5, 0xc8b8e0],
     sky: [[0, '#0b0a24'], [.28, '#3b1d52'], [.42, '#b5475a'], [.5, '#ffac5e'], [.515, '#5a2c22'], [1, '#2a1410']], fog: [0xd98a5a, .0035], clouds: ['cumulus', '#f0a080', .6, 0],

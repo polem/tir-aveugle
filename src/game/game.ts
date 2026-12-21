@@ -1,8 +1,9 @@
+import type * as THREE from 'three';
 import { startAudio } from '../audio/start';
 import { buildCubes, cubes, hullMat } from '../render/drones';
 import { state } from '../state';
 import { HITS_PER_LEVEL, LEVELS } from '../config/levels';
-import { DIFFICULTIES, bestKey, bestOf, pill, rankOf, settings } from '../config/difficulty';
+import { type Best, DIFFICULTIES, bestKey, bestOf, pill, rankOf, settings } from '../config/difficulty';
 import { $, AMBER, BONE, MISS, clock, tirs } from '../util';
 import { cam, renderer, scene } from '../render/renderer';
 import { announce, clockCtx, clockTex, panelCtx, panelTex, plate, text } from '../render/overlays';
@@ -13,12 +14,12 @@ import { paintPlanet, planet, stars, sun, twin } from '../render/celestial';
 import { backdrop, dress, ground, land, pad, pebbles, rockMat, skin, skyBounce } from '../render/land';
 import { paintClouds, paintSky } from '../render/sky';
 import { GLOW, SCENERY, noGlow } from '../render/scenery';
-import { WORLDS } from '../config/worlds';
+import { WORLDS, type World } from '../config/worlds';
 import { sfx } from '../audio/bank';
 import { ac } from '../audio/engine';
 import { enableGyro } from '../input/gyro';
 
-export let firstLevel = 0, decoy = 1, levelStart = 0, results = [];
+export let firstLevel = 0, decoy = 1, levelStart = 0, results: (Best & { record: boolean })[] = [];
 // combo: hits in a row landed on the beat; kickTimes: when the last kicks were scheduled; energy: listening left (0-1).
 
 
@@ -30,12 +31,12 @@ export function pickTarget() {
   decoy = d;
 }
 
-export function show(state) { document.body.dataset.state = state; }
+export function show(state: string) { document.body.dataset.state = state; }
 
 export function refresh() {
   const L = LEVELS[state.level], no = `Niveau ${state.level + 1} sur ${LEVELS.length} · ${settings().name}`;
   $('hudNo').textContent = no; $('hudName').textContent = L.name; $('shots').innerHTML = `${state.score} pts` + (state.combo ? ` <b class="combo">×${1 + .5 * state.combo}</b>` : '');
-  [...$('dots').children].forEach((d, i) => d.classList.toggle('on', i < state.hits)); $('prev').disabled = !state.level; $('next').disabled = state.level === LEVELS.length - 1;
+  [...$('dots').children].forEach((d, i) => d.classList.toggle('on', i < state.hits)); $<HTMLButtonElement>('prev').disabled = !state.level; $<HTMLButtonElement>('next').disabled = state.level === LEVELS.length - 1;
   tick();
   if (!renderer.xr.isPresenting) return;
   plate(panelCtx); text(panelCtx, no, 320, 66, 28); text(panelCtx, L.name, 320, 142, 72, AMBER, 700);
@@ -54,7 +55,7 @@ export function tick() {
   clockCtx.clearRect(0, 0, 256, 64); clockCtx.textAlign = 'center'; text(clockCtx, clock(state.seconds), 128, 46, 38); clockTex.needsUpdate = true;
 }
 
-export function toast(miss) {
+export function toast(miss: boolean) {
   const t = $('toast'); t.textContent = state.status; t.className = miss ? 'miss' : '';
   t.animate([{ opacity: 1 }, { opacity: 1, offset: .6 }, { opacity: 0 }], 900);
 }
@@ -83,7 +84,7 @@ export function renderMenu() {
 
 export function toMenu() { state.generation++; state.finished = true; state.eyesLatched = false; results = []; state.bannerTime = 0; document.exitPointerLock?.(); renderMenu(); show('menu'); }
 
-export function setWorld(next) {
+export function setWorld(next: World) {
   if (state.world === next) return;
   const stale = photosOf(state.world);
   state.world = next; build(state.world); renderer.toneMappingExposure = state.world.exposure;
@@ -103,14 +104,14 @@ export function setWorld(next) {
   stars.geometry.setDrawRange(0, starCount); stars.material.size = starSize; stars.material.color.set(starColor);
   land.scale.y = state.world.relief; ground.material.roughness = state.world.roughness;
   pebbles.material.color.set(state.world.rock); rockMat.roughness = state.world.rockRoughness; pad.material.color.set(state.world.pad);
-  [hullMat, gunMat, darkMat, spentMat].forEach(metal => metal.envMap = state.world.envMap);
-  paintSky(state.world.sky); paintClouds(state.world.clouds); scene.fog.color.set(state.world.fog[0]); scene.fog.density = state.world.fog[1]; land.visible = state.world.land !== false;
+  [hullMat, gunMat, darkMat, spentMat].forEach(metal => metal.envMap = state.world.envMap!);
+  paintSky(state.world.sky); paintClouds(state.world.clouds); (scene.fog as THREE.FogExp2).color.set(state.world.fog[0]); (scene.fog as THREE.FogExp2).density = state.world.fog[1]; land.visible = state.world.land !== false;
   const { color = 0, level = 0 } = state.world.glow ?? {};
   ground.material.emissiveMap = state.world.glowMap ?? noGlow; ground.material.emissive.set(color); ground.material.emissiveIntensity = level;
   WORLDS.forEach(other => { if (other.scenery) other.scenery.visible = other === state.world; });
   dress(state.world);
 }
-function build(of) {
+function build(of: World) {
   skin(of);
   if (of.scenery) return;
   if (of.glow) of.glowMap = GLOW[of.glow.map]();
@@ -118,11 +119,11 @@ function build(of) {
 }
 // The next world is built and its shaders linked while this level is played, so that reaching it compiles nothing.
 const idle = window.requestIdleCallback ?? (run => setTimeout(run, 1000));
-function warm(next) {
-  if (next && !next.scenery) idle(() => { if (next.scenery) return; build(next); dress(next); renderer.compileAsync(next.scenery, cam, scene); }, { timeout: 3000 });
+function warm(next: World | undefined) {
+  if (next && !next.scenery) idle(() => { if (next.scenery) return; build(next); dress(next); renderer.compileAsync(next.scenery!, cam, scene); }, { timeout: 3000 });
 }
 
-function startLevel(i) {
+function startLevel(i: number) {
   document.body.classList.toggle('sonar', !!LEVELS[i].sonar);
   setWorld(WORLDS[i]); state.generation++; state.level = i; state.hits = state.shots = state.seconds = state.combo = state.score = 0; state.energy = 1; state.exhausted = false; state.listened = 0; levelStart = performance.now(); state.status = LEVELS[i].hint;
   buildCubes(LEVELS[i].layout); cubes.forEach(c => c.userData.base = c.userData.home.clone()); state.target = -1; pickTarget();
@@ -141,8 +142,8 @@ export function finishLevel() {
   announce('Parcours terminé', 'Bravo', 'Gâchette pour rejouer');
 }
 
-export function switchLevel(step) { if (!state.finished && LEVELS[state.level + step]) startGame(state.level + step); }
-export function startGame(i) {
+export function switchLevel(step: number) { if (!state.finished && LEVELS[state.level + step]) startGame(state.level + step); }
+export function startGame(i: number) {
   if (!ac) startAudio();
   ac.resume(); results = []; firstLevel = i; state.finished = false; state.eyesLatched = false; show('play'); startLevel(i);
   enableGyro(); navigator.wakeLock?.request('screen').catch(() => {});

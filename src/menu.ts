@@ -1,12 +1,13 @@
 import { $ } from './util';
 import { state } from './state';
 import { firstLevel, refresh, renderMenu, setWorld, startGame, switchLevel, toMenu } from './game/game';
-import { grabMouse } from './input';
+import { grabMouse } from './input/controls';
 import { cam, coarse, renderer } from './render/renderer';
 import { setQuality } from './render/land';
 import { HITS_PER_LEVEL, LEVELS } from './config/levels';
 import { buildCubes } from './render/drones';
 import { WORLDS } from './config/worlds';
+import type { DifficultyKey } from './config/difficulty';
 
 // Checked up front so requestSession runs inside the click's user activation.
 let xrSupported = false;
@@ -14,22 +15,22 @@ let xrSupported = false;
 const phone = /Mobi|Android|iPhone|iPad/.test(navigator.userAgent) && !/OculusBrowser|Quest/.test(navigator.userAgent);
 navigator.xr?.isSessionSupported('immersive-vr').then(s => xrSupported = s);
 $('difficulty').onclick = e => {
-  const b = e.target.closest('button');
+  const b = (e.target as Element).closest<HTMLButtonElement>('button');
   if (!b) return;
-  state.difficulty = b.dataset.difficulty; localStorage.setItem('tir-aveugle.difficulty', state.difficulty); renderMenu();
+  state.difficulty = b.dataset.difficulty as DifficultyKey; localStorage.setItem('tir-aveugle.difficulty', state.difficulty); renderMenu();
 };
 $('levels').onclick = e => {
-  const b = e.target.closest('button');
+  const b = (e.target as Element).closest<HTMLButtonElement>('button');
   if (!b) return;
-  startGame(+b.dataset.level);
+  startGame(+b.dataset.level!);
   grabMouse();
-  if (xrSupported && !phone) navigator.xr.requestSession('immersive-vr', { optionalFeatures: ['local-floor'] }).then(s => renderer.xr.setSession(s)).catch(() => {});
+  if (xrSupported && !phone) navigator.xr!.requestSession('immersive-vr', { optionalFeatures: ['local-floor'] }).then(s => renderer.xr.setSession(s)).catch(() => {});
 };
-$('prev').onclick = $('next').onclick = e => { e.target.blur(); switchLevel(e.target.id === 'prev' ? -1 : 1); grabMouse(); };
+$('prev').onclick = $('next').onclick = e => { (e.target as HTMLElement).blur(); switchLevel((e.target as HTMLElement).id === 'prev' ? -1 : 1); grabMouse(); };
 $('again').onclick = () => { startGame(firstLevel); grabMouse(); };
 $('back').onclick = $('quit').onclick = toMenu;
 
-renderer.xr.addEventListener('sessionstart', () => { setQuality(true); renderer.xr.getSession().updateTargetFrameRate?.(72)?.catch(() => {}); refresh(); });
+renderer.xr.addEventListener('sessionstart', () => { setQuality(true); renderer.xr.getSession()!.updateTargetFrameRate?.(72)?.catch(() => {}); refresh(); });
 renderer.xr.addEventListener('sessionend', () => { setQuality(coarse); cam.position.set(0, 1.6, 0); cam.rotation.set(0, 0, 0); toMenu(); });
 
 $('title').innerHTML = [...'Tir à\nl\'oreille'].map((ch, i, all) => ch === '\n' ? '<br>' : `<span style="--k:${i / (all.length - 1)}">${ch}</span>`).join('');

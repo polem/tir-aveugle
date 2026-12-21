@@ -27,7 +27,7 @@ import './game/weapon';
 import './game/effects';
 import './game/shoot';
 import './input/gyro';
-import './input';
+import './input/controls';
 import './render/post';
 import './loop';
 import './studio';

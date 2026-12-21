@@ -1,19 +1,22 @@
+import type { Vector3 } from 'three';
 import { noiseBuffer } from './dsp';
 import { lean } from '../render/renderer';
 
-export let ac, master, reverbSend, beaconBus, aimFilter, occlusion, ambience;
+declare global { interface Navigator { audioSession?: { type: string } } }
 
-export function out(node, wet = 0) {
+export let ac: AudioContext, master: DynamicsCompressorNode, reverbSend: GainNode, beaconBus: GainNode, aimFilter: BiquadFilterNode, occlusion: BiquadFilterNode, ambience: GainNode;
+
+export function out(node: AudioNode, wet = 0) {
   node.connect(master);
   if (wet) { const g = new GainNode(ac, { gain: wet }); node.connect(g); g.connect(reverbSend); }
 }
 
-export function spatial(position, refDistance = 1.5) {
+export function spatial(position?: Vector3, refDistance = 1.5) {
   const p = new PannerNode(ac, { panningModel: 'HRTF', distanceModel: 'inverse', refDistance, rolloffFactor: 1.2 });
   if (position) setPannerPosition(p, position);
   return p;
 }
-export function setPannerPosition(p, v) { p.positionX.value = v.x; p.positionY.value = v.y; p.positionZ.value = v.z; }
+export function setPannerPosition(p: PannerNode, v: Vector3) { p.positionX.value = v.x; p.positionY.value = v.y; p.positionZ.value = v.z; }
 
 export function initAudio() {
   // iOS: play through the silent switch, like a media app.
@@ -39,4 +42,4 @@ export function initAudio() {
 
 }
 
-export const sources = {};
+export const sources = {} as { target: PannerNode; decoy: PannerNode };

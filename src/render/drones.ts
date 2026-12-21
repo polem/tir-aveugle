@@ -38,7 +38,7 @@ Object.values(brushed).forEach(map => map.repeat.set(3, 2));
 const HULL = .34;
 export const hullMat = new THREE.MeshStandardMaterial({ envMap, color: 0x5a6068, metalness: .75, roughness: .6, map: white, metalnessMap: white, roughnessMap: brushed.relief, normalMap: brushed.normal, normalScale: new THREE.Vector2(.35, .35), emissive: 0x1a1d22, side: THREE.DoubleSide });
 // A partial sphere keeps the UVs of the whole one.
-function hullCap(from, to, segments = 32, sweep = Math.PI * 2) {
+function hullCap(from: number, to: number, segments = 32, sweep = Math.PI * 2) {
   const geo = new THREE.SphereGeometry(HULL, segments, 12, 0, sweep, from, to - from), uv = geo.attributes.uv;
   for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * sweep / (Math.PI * 2), 1 - (from + (1 - uv.getY(i)) * (to - from)) / Math.PI);
   return geo;
@@ -51,8 +51,8 @@ export const CORNERS = [-1, 1].flatMap(x => [-1, 1].flatMap(y => [-1, 1].map(z =
 export const underglow = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
   map: radial(128, [[0, 'rgba(255,255,255,.5)'], [.55, 'rgba(255,255,255,.12)'], [.8, 'rgba(255,255,255,.45)'], [1, 'rgba(255,255,255,0)']]) }), 12);
 underglow.frustumCulled = false; underglow.position.y = .03; backdrop.add(underglow);
-export let cubes = [];
-export function buildCubes(layout) {
+export let cubes: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>[] = [];
+export function buildCubes(layout: THREE.Vector3[]) {
   // The cores' materials hold no GPU resource of their own: disposing the last one would only delete their program, to be linked again right away.
   cubes.forEach(c => carousel.remove(c));
   carousel.rotation.y = 0;

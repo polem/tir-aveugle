@@ -7,7 +7,7 @@ import { ac, beaconBus, out, sources } from './engine';
 import { ROOT, filter, hz, noiseBuffer, pan, shaper } from './dsp';
 import { desk } from './mixer';
 import { lean } from '../render/renderer';
-import { bank } from './bank';
+import { type Single, bank } from './bank';
 import { settings } from '../config/difficulty';
 
 function beatRate() {
@@ -23,7 +23,13 @@ const FOUR = [0, 4, 8, 12], HOUSE_HATS = [.15, .3, 0, .35, .15, .3, 0, .35, .15,
 // stabSteps/stabEvery: stab rhythm. mix: per-part level scale (1 when absent). stabFloor keeps the stab in sparse sections.
 // m1Mix: M1 piano level. tail: mono-synth release (s); metal: how much of it is ring-modulated by the drone's carrier; echoSteps: dub delay time in sixteenths.
 // padLine: the choir's note per four-bar phrase (semitones, dark intervals only); padVoicing: its upper voice's interval per phrase.
-export const TRACKS = [
+interface Track {
+  name: string; bpm: number; swing: number; root: number; kick: Single; hat: Single; kicks: number[]; hats: number[]; pulse?: number;
+  seq: (number | null)[]; voice: OscillatorType; env: number; q: number; drive: number; ring: number; air: number;
+  stab: Single; stabSteps: number[]; stabEvery: number; stabFloor?: number; clangSteps?: number[]; mix?: Record<string, number>;
+  m1Mix?: number; tail?: number; metal?: number; echoSteps?: number; padLine: number[]; padVoicing: number[];
+}
+export const TRACKS: Track[] = [
   { name: 'Detroit', tail: .08, metal: .3, padLine: [0, 0, -2, 0, 1, 0, -2, -5], padVoicing: [0, 5, 7, 0], bpm: 118, swing: .16, root: 33, kick: 'kick', hat: 'hat', kicks: FOUR, hats: HOUSE_HATS,
     seq: [0, 0, 12, 0, 1], voice: 'square', env: 1400, q: .6, drive: 1.5, ring: 293, air: 1318, stab: 'stab', stabSteps: [3], stabEvery: 2, mix: { pads: 1.6, sheen: .6, seq: .6, clang: .2 } },
   { name: 'Dub', m1Mix: .6, metal: 0, padLine: [0, -2, 0, -5, 0, -2, 1, 0], padVoicing: [7, 7, 5, 10], bpm: 119, swing: .16, root: 31, kick: 'dubKick', hat: 'hat', kicks: FOUR, hats: HOUSE_HATS,
@@ -53,17 +59,17 @@ export const mood = { agitation: 0, depth: 0, tension: 0, night: 0 };
 const readClock = () => { const now = new Date(); mood.night = (Math.cos((now.getHours() + now.getMinutes() / 60) / 12 * Math.PI) + 1) / 2; };
 readClock(); setInterval(readClock, 60000);
 // Per-frame mix targets: re-sending an unchanged target every frame piles events on the audio thread's timeline.
-export function glide(param, value, timeConstant) {
+export function glide(param: AudioParam & { aim?: number }, value: number, timeConstant: number) {
   if (Math.abs(value - (param.aim ?? NaN)) <= Math.abs(value) * .005 + 1e-4) return;
   param.aim = value; param.setTargetAtTime(value, ac.currentTime, timeConstant);
 }
 // The boss level strips the track one layer group per hit, down to the bare beat.
 const STRIP = [['pads', 'drone', 'sheen', 'air', 'braam'], ['stab', 'ost', 'm1'], ['seq'], ['sub', 'ride', 'open'], ['clap', 'snare', 'hats', 'clang']];
-const stripped = key => !state.studio && LEVELS[state.level].strip && STRIP.slice(0, state.hits).some(group => group.includes(key));
-const track = () => TRACKS[state.level], transpose = () => 2 ** ((track().root - ROOT) / 12), mixOf = key => stripped(key) ? 0 : (track().mix?.[key] ?? 1) * desk(key);
+const stripped = (key: string) => !state.studio && LEVELS[state.level].strip && STRIP.slice(0, state.hits).some(group => group.includes(key));
+const track = () => TRACKS[state.level], transpose = () => 2 ** ((track().root - ROOT) / 12), mixOf = (key: string) => stripped(key) ? 0 : (track().mix?.[key] ?? 1) * desk(key);
 // Counter-bassline: a discreet four-bar support under the track, long notes on the off-beats, mostly the root.
 // Sixteenth step -> [semitones from the root, length in sixteenths, velocity].
-const BASS = [
+const BASS: Record<number, [number, number, number]>[] = [
   { 2: [0, 3, .8], 10: [0, 3, .7] },
   { 2: [0, 3, .8], 10: [-2, 4, .7] },
   { 2: [0, 3, .8], 10: [0, 3, .7] },
@@ -75,7 +81,10 @@ const OPEN_HAT = [2, 6, 10, 14], CLAP = [4, 12];
 // acid: cutoff in Hz, q: resonance in dB, decay: filter envelope time, pulse: sequence note spacing in sixteenths (none: no sequence). padNote: the choir glides A, G, F.
 // Kerri Chandler-style DJ structure: drums alone to mix in, then the bass, the chords, the full groove, a breakdown on the
 // chords alone, a hard return of the kick, the peak, and drums alone again to mix out.
-export const SECTIONS = [
+type Level = typeof LEVELS_OF_MIX[number];
+type Section = { bars: number; ramp?: number; pulse?: number; peak?: number; padNote: number } & Partial<Record<Level, number>> & Record<typeof SWEEPS[number], number>;
+export type Bar = Section & Record<Level, number>;
+export const SECTIONS: Section[] = [
   { bars: 8, clang: 0, tone: 2500, acidMix: 0, echoFb: .2, stabTone: 400, thin: 20, kick: 1, hats: .6, open: .3, pads: 0, air: .2, sheen: .3, acid: 150, q: 8, decay: .1, padNote: 0 },
   { bars: 8, clang: 0, tone: 4000, acidMix: 0, echoFb: .2, stabTone: 400, thin: 20, kick: 1, sub: 1, hats: .7, open: .4, pads: .15, air: .3, sheen: .3, acid: 160, q: 10, decay: .1, padNote: 0 },
   { bars: 8, clang: .3, tone: 6000, acidMix: .5, echoFb: .3, stabTone: 700, thin: 20, kick: 1, sub: 1, hats: .75, ride: .4, open: .5, stab: .6, pads: .4, air: .3, sheen: .3, pulse: 6, acid: 260, q: 12, decay: .12, padNote: 0 },
@@ -86,18 +95,19 @@ export const SECTIONS = [
   { bars: 8, clang: 0, tone: 3000, acidMix: 0, echoFb: .25, stabTone: 600, thin: 40, kick: 1, sub: .3, hats: .7, open: .4, pads: .05, air: .2, sheen: .2, acid: 200, q: 10, decay: .1, padNote: 0 },
 ];
 // Filter cutoffs glide in octaves over the whole section; levels glide linearly over its first `ramp` bars.
-const SWEEPS = ['tone', 'thin', 'stabTone'];
-const LEVELS_OF_MIX = ['kick', 'sub', 'hats', 'ride', 'open', 'clap', 'stab', 'pads', 'air', 'sheen', 'clang', 'dubAcid', 'acidMix', 'echoFb', 'acid', 'q', 'decay'];
-export const ARRANGEMENT = SECTIONS.flatMap((section, k) => {
+const SWEEPS = ['tone', 'thin', 'stabTone'] as const;
+const LEVELS_OF_MIX = ['kick', 'sub', 'hats', 'ride', 'open', 'clap', 'stab', 'pads', 'air', 'sheen', 'clang', 'dubAcid', 'acidMix', 'echoFb', 'acid', 'q', 'decay'] as const;
+export const ARRANGEMENT: Bar[] = SECTIONS.flatMap((section, k) => {
   const from = SECTIONS[(k + SECTIONS.length - 1) % SECTIONS.length], ramp = Math.min(section.ramp ?? 4, section.bars);
   return Array.from({ length: section.bars }, (_, bar) => {
-    const level = key => [key, (from[key] ?? 0) + ((section[key] ?? 0) - (from[key] ?? 0)) * Math.min((bar + 1) / ramp, 1)];
-    const sweep = key => [key, from[key] * (section[key] / from[key]) ** ((bar + 1) / section.bars)];
+    const level = (key: Level): [Level, number] => [key, (from[key] ?? 0) + ((section[key] ?? 0) - (from[key] ?? 0)) * Math.min((bar + 1) / ramp, 1)];
+    const sweep = (key: typeof SWEEPS[number]): [string, number] => [key, from[key] * (section[key] / from[key]) ** ((bar + 1) / section.bars)];
     // The outgoing sequence keeps playing while its level fades.
-    return { ...section, pulse: section.pulse ?? (bar < ramp ? from.pulse : undefined), ...Object.fromEntries([...LEVELS_OF_MIX.map(level), ...SWEEPS.map(sweep)]) };
+    return { ...section, pulse: section.pulse ?? (bar < ramp ? from.pulse : undefined), ...Object.fromEntries([...LEVELS_OF_MIX.map(level), ...SWEEPS.map(sweep)]) as Record<Level, number> };
   });
 });
 
+export type Music = ReturnType<typeof initMusic>;
 export function initMusic() {
   const gain = new GainNode(ac, { gain: 0 }), kick = new GainNode(ac, { gain: 0 });
   out(gain, .22); out(kick, .3);
@@ -108,16 +118,16 @@ export function initMusic() {
   const moodFilter = new BiquadFilterNode(ac, { frequency: 18000, Q: .7 });
   lowpass.connect(thin); thin.connect(moodFilter); moodFilter.connect(eyes);
   const drive = shaper(ac, lowpass, 1.8), pump = new GainNode(ac); pump.connect(lowpass);
-  const bus = (level, dest, x = 0) => { const g = new GainNode(ac, { gain: level }); g.connect(x ? pan(ac, dest, x) : dest); return g; };
+  const bus = (level: number, dest: AudioNode, x = 0) => { const g = new GainNode(ac, { gain: level }); g.connect(x ? pan(ac, dest, x) : dest); return g; };
   // Dub delay: each repeat is thinner and dirtier. Only stab, clang, clap and the break's acid feed it, never the beat.
   const echo = new DelayNode(ac, { delayTime: .37, maxDelayTime: 1 }), feedback = new GainNode(ac, { gain: .25 });
   const echoTone = filter(ac, shaper(ac, feedback, 1.5), { f: 2200 });
   echo.connect(filter(ac, echoTone, { type: 'highpass', f: 400 })); feedback.connect(echo);
   echo.connect(bus(.25, lowpass, .3));
-  const send = (level, source) => source.connect(bus(level, echo));
+  const send = (level: number, source: AudioNode) => source.connect(bus(level, echo));
   // Detuned voices share one left and one right panner per destination instead of one each.
-  const sides = new Map(), side = (dest, x) => { if (!sides.has(dest)) sides.set(dest, [pan(ac, dest, -.6), pan(ac, dest, .6)]); return sides.get(dest)[x > 0 ? 1 : 0]; };
-  const oscillators = (type, notes, dest, detunes) => notes.flatMap(m => detunes.map(detune => {
+  const sides = new Map<AudioNode, StereoPannerNode[]>(), side = (dest: AudioNode, x: number) => { if (!sides.has(dest)) sides.set(dest, [pan(ac, dest, -.6), pan(ac, dest, .6)]); return sides.get(dest)![x > 0 ? 1 : 0]; };
+  const oscillators = (type: OscillatorType, notes: number[], dest: AudioNode, detunes: number[]) => notes.flatMap(m => detunes.map(detune => {
     const o = new OscillatorNode(ac, { type, frequency: hz(m), detune });
     o.connect(detunes.length > 1 ? side(dest, detune) : dest); o.start(); return o;
   }));
@@ -129,7 +139,7 @@ export function initMusic() {
   sweep.connect(depth); depth.connect(padFilter.frequency); sweep.start();
   const echoDrift = new GainNode(ac, { gain: 900 }); sweep.connect(echoDrift); echoDrift.connect(echoTone.frequency);
   // Slow tape wow on the pads, string-machine age rather than vibrato.
-  const wow = (frequency, cents) => { const o = new OscillatorNode(ac, { frequency }), g = new GainNode(ac, { gain: cents }); o.connect(g); o.start(); return g; };
+  const wow = (frequency: number, cents: number) => { const o = new OscillatorNode(ac, { frequency }), g = new GainNode(ac, { gain: cents }); o.connect(g); o.start(); return g; };
   const choirWow = wow(.23, 6), droneWow = wow(.31, 4);
   const sheen = new GainNode(ac, { gain: 0 }); sheen.connect(padFilter);
   const drone = oscillators('sawtooth', [ROOT + 12, ROOT + 24], padFilter, [-9, 9]).map(o => (droneWow.connect(o.detune), o));
@@ -140,7 +150,7 @@ export function initMusic() {
   const pads = new GainNode(ac, { gain: 0 }), padsFilter = new BiquadFilterNode(ac, { frequency: 1600, Q: 3 });
   padsFilter.connect(pads); pads.connect(padHighpass); depth.connect(padsFilter.frequency);
   // String-machine ensemble: two slowly modulated delay taps spread left and right beside the dry choir.
-  const ensemble = (ms, rate, x) => {
+  const ensemble = (ms: number, rate: number, x: number) => {
     const d = new DelayNode(ac, { delayTime: ms / 1000, maxDelayTime: .05 }), l = new OscillatorNode(ac, { frequency: rate }), g = new GainNode(ac, { gain: .002 });
     l.connect(g); g.connect(d.delayTime); l.start(); pads.connect(d); d.connect(pan(ac, padHighpass, x));
   };
@@ -185,7 +195,7 @@ export function initMusic() {
   // One long dark hall for the melodic parts only, inside the tone sweep; the echo dissolves into it. No drums go in.
   const hall = new ConvolverNode(ac, { buffer: noiseBuffer(ac, lean ? 1.8 : 2.5, lean ? 1 : 2, x => (1 - x) ** 3) });
   const hallLevel = bus(.5, lowpass); hall.connect(filter(ac, filter(ac, hallLevel, { type: 'highpass', f: 350 }), { f: 2800 }));
-  const toHall = (level, source) => source.connect(bus(level, hall));
+  const toHall = (level: number, source: AudioNode) => source.connect(bus(level, hall));
   toHall(.5, stabTone); toHall(.35, acidOut); toHall(.4, parts.clang); toHall(.3, echo); toHall(.7, parts.m1); send(.5, parts.m1);
   toHall(.25, ostLevel); toHall(.9, parts.braam);
   // Every stab rings a metal tube tuned to the track's root: whatever the chord, one metallic note lingers.
@@ -195,17 +205,18 @@ export function initMusic() {
     choir: oscillators('sawtooth', [ROOT + 24, ROOT + 36], padsFilter, [-15, -6, 6, 15]).map(o => (choirWow.connect(o.detune), o)) };
 }
 
-export function trigger(buffer, dest, t, gain = 1, playbackRate = 1) {
+export function trigger(buffer: AudioBuffer, dest: AudioNode, t: number, gain = 1, playbackRate = 1) {
   // With the music off only the beacon, decoy and sonar sounds are worth creating.
   if (!state.musicOn && !state.studio && dest !== sources.target && dest !== sources.decoy && dest !== beaconBus) return;
   const s = new AudioBufferSourceNode(ac, { buffer, playbackRate }), g = new GainNode(ac, { gain }); s.connect(g); g.connect(dest); s.start(t);
 }
 
-function sequenceStep(n, t, sixteenth, decay, pulse) {
+function sequenceStep(n: number, t: number, sixteenth: number, decay: number, pulse: number) {
+  const music = state.music!;
   const { root, env, tail = .006 } = track(), accent = n >= 12 ? 1.4 : 1;
-  state.music.acidOsc.frequency.setValueAtTime(hz(root + 24 + n), t);
-  state.music.acidFilters.forEach(fl => { fl.detune.cancelScheduledValues(t); fl.detune.setTargetAtTime(env * accent, t, .003); fl.detune.setTargetAtTime(0, t + .01, decay); });
-  state.music.acidVca.gain.setTargetAtTime(.16, t, .002); state.music.acidVca.gain.setTargetAtTime(0, t + Math.min(pulse, 4) * sixteenth * .5, tail);
+  music.acidOsc.frequency.setValueAtTime(hz(root + 24 + n), t);
+  music.acidFilters.forEach(fl => { fl.detune.cancelScheduledValues(t); fl.detune.setTargetAtTime(env * accent, t, .003); fl.detune.setTargetAtTime(0, t + .01, decay); });
+  music.acidVca.gain.setTargetAtTime(.16, t, .002); music.acidVca.gain.setTargetAtTime(0, t + Math.min(pulse, 4) * sixteenth * .5, tail);
 }
 
 // Lookahead scheduler: steps are sixteenth notes, queued a little ahead so timer jitter never reaches the beat.
@@ -221,59 +232,61 @@ export function schedule() {
 }
 
 // Parts that hold a level between hits follow the arrangement each bar, and the studio's faders at once.
-export function holdLevels(section, t, now = false) {
-  const tc = slow => now ? .04 : slow;
-  state.music.acidOut.gain.setTargetAtTime(.1 * section.acidMix * mixOf('seq') * (.5 + .5 * state.hits / HITS_PER_LEVEL), t, tc(1));
-  state.music.feedback.gain.setTargetAtTime(Math.min(section.echoFb * mixOf('echo'), .5), t, tc(1));
-  state.music.pads.gain.setTargetAtTime(section.pads * .025 * mixOf('pads'), t, tc(1.5));
-  state.music.droneLevel.gain.setTargetAtTime(.034 * mixOf('drone'), t, tc(2));
-  state.music.rumble.gain.setTargetAtTime(.7 * mixOf('rumble'), t, tc(1));
-  state.music.sheen.gain.setTargetAtTime(section.sheen * .75 * mixOf('sheen'), t, tc(2));
-  state.music.air.gain.setTargetAtTime(section.air * .09 * mixOf('air'), t, tc(2.5));
-  state.music.ostLevel.gain.setTargetAtTime(.07 * section.stab * mixOf('ost'), t, tc(2));
+export function holdLevels(section: Bar, t: number, now = false) {
+  const music = state.music!;
+  const tc = (slow: number) => now ? .04 : slow;
+  music.acidOut.gain.setTargetAtTime(.1 * section.acidMix * mixOf('seq') * (.5 + .5 * state.hits / HITS_PER_LEVEL), t, tc(1));
+  music.feedback.gain.setTargetAtTime(Math.min(section.echoFb * mixOf('echo'), .5), t, tc(1));
+  music.pads.gain.setTargetAtTime(section.pads * .025 * mixOf('pads'), t, tc(1.5));
+  music.droneLevel.gain.setTargetAtTime(.034 * mixOf('drone'), t, tc(2));
+  music.rumble.gain.setTargetAtTime(.7 * mixOf('rumble'), t, tc(1));
+  music.sheen.gain.setTargetAtTime(section.sheen * .75 * mixOf('sheen'), t, tc(2));
+  music.air.gain.setTargetAtTime(section.air * .09 * mixOf('air'), t, tc(2.5));
+  music.ostLevel.gain.setTargetAtTime(.07 * section.stab * mixOf('ost'), t, tc(2));
 }
-function playStep(i, t, sixteenth) {
+function playStep(i: number, t: number, sixteenth: number) {
+  const music = state.music!;
   const bar = i % 16, beat = i % 4, barIndex = Math.floor(i / 16) % ARRANGEMENT.length;
   const section = ARRANGEMENT[barIndex], previous = ARRANGEMENT[(barIndex + ARRANGEMENT.length - 1) % ARRANGEMENT.length];
   const fill = barIndex % 8 === 7 && bar >= 12, tr = track(), rate = transpose();
   if (bar === 0) {
-    state.music.acidFilters.forEach(fl => fl.frequency.setTargetAtTime(section.acid, t, 32 * sixteenth));
+    music.acidFilters.forEach(fl => fl.frequency.setTargetAtTime(section.acid, t, 32 * sixteenth));
     // Each bar's value is the end-of-bar target, so the ramps chain into one continuous sweep.
     const end = t + 16 * sixteenth;
-    state.music.lowpass.frequency.exponentialRampToValueAtTime(section.tone, end); state.music.thin.frequency.exponentialRampToValueAtTime(section.thin, end);
-    state.music.stabTone.frequency.exponentialRampToValueAtTime(section.stabTone, end);
-    state.music.acidOsc.type = tr.voice;
-    state.music.seqMetal.gain.setTargetAtTime(tr.metal ?? .3, t, 1); state.music.tube.delayTime.setTargetAtTime(1 / hz(tr.root + 24), t, 3);
+    music.lowpass.frequency.exponentialRampToValueAtTime(section.tone, end); music.thin.frequency.exponentialRampToValueAtTime(section.thin, end);
+    music.stabTone.frequency.exponentialRampToValueAtTime(section.stabTone, end);
+    music.acidOsc.type = tr.voice;
+    music.seqMetal.gain.setTargetAtTime(tr.metal ?? .3, t, 1); music.tube.delayTime.setTargetAtTime(1 / hz(tr.root + 24), t, 3);
     holdLevels(section, t);
-    state.music.acidClean.gain.setTargetAtTime(tr.drive < 2 ? 1 : 0, t, .5); state.music.acidDirty.gain.setTargetAtTime(tr.drive < 2 ? 0 : tr.drive / 4, t, .5);
-    state.music.acidFilters[1].Q.setTargetAtTime(section.q * tr.q, t, 16 * sixteenth);
-    state.music.acidDub.gain.setTargetAtTime(section.dubAcid * .3, t, .5);
-    state.music.echo.delayTime.setValueAtTime(sixteenth * (tr.echoSteps ?? 3), t);
+    music.acidClean.gain.setTargetAtTime(tr.drive < 2 ? 1 : 0, t, .5); music.acidDirty.gain.setTargetAtTime(tr.drive < 2 ? 0 : tr.drive / 4, t, .5);
+    music.acidFilters[1].Q.setTargetAtTime(section.q * tr.q, t, 16 * sixteenth);
+    music.acidDub.gain.setTargetAtTime(section.dubAcid * .3, t, .5);
+    music.echo.delayTime.setValueAtTime(sixteenth * (tr.echoSteps ?? 3), t);
     // The choir moves one note per four-bar phrase and re-voices its top; each phrase opens its filter to a new height.
     const phrase = Math.floor(barIndex / 4), note = tr.padLine[phrase % tr.padLine.length];
     const top = tr.padVoicing[phrase % tr.padVoicing.length];
-    state.music.choir.forEach((o, k) => o.frequency.setTargetAtTime(hz(tr.root + 24 + 12 * (k >> 2) + note + (k >> 2 ? top : 0)), t, 2.5));
+    music.choir.forEach((o, k) => o.frequency.setTargetAtTime(hz(tr.root + 24 + 12 * (k >> 2) + note + (k >> 2 ? top : 0)), t, 2.5));
     if (barIndex % 4 === 0) {
-      state.music.padsFilter.frequency.cancelScheduledValues(t);
-      state.music.padsFilter.frequency.setTargetAtTime(700, t, .3); state.music.padsFilter.frequency.setTargetAtTime([1300, 2200, 1000, 1800][phrase % 4], t + .6, 16 * sixteenth);
+      music.padsFilter.frequency.cancelScheduledValues(t);
+      music.padsFilter.frequency.setTargetAtTime(700, t, .3); music.padsFilter.frequency.setTargetAtTime([1300, 2200, 1000, 1800][phrase % 4], t + .6, 16 * sixteenth);
     }
-    state.music.drone.forEach((o, k) => o.frequency.setTargetAtTime(hz(tr.root + 12 + 12 * (k >> 1)), t, 5));
-    state.music.sheenTop.forEach(o => o.frequency.setTargetAtTime(hz(tr.root + 36), t, 5));
-    state.music.carrier.frequency.setTargetAtTime(tr.ring, t, 6); state.music.airBand.frequency.setTargetAtTime(tr.air, t, 6);
-    if (previous.padNote && !section.padNote && mixOf('clang')) trigger(bank.clang, state.music.clang, t, 1.5 * mixOf('clang'));
+    music.drone.forEach((o, k) => o.frequency.setTargetAtTime(hz(tr.root + 12 + 12 * (k >> 1)), t, 5));
+    music.sheenTop.forEach(o => o.frequency.setTargetAtTime(hz(tr.root + 36), t, 5));
+    music.carrier.frequency.setTargetAtTime(tr.ring, t, 6); music.airBand.frequency.setTargetAtTime(tr.air, t, 6);
+    if (previous.padNote && !section.padNote && mixOf('clang')) trigger(bank.clang, music.clang, t, 1.5 * mixOf('clang'));
   }
   const kicker = bank[tr.kick];
   if (tr.kicks.includes(bar)) {
     if (section.kick > .05 && !(fill && bar === 12)) {
-      trigger(kicker, state.music.kick, t, section.kick * mixOf('kick'), rate); trigger(kicker, state.music.rumble, t, section.kick * mixOf('kick'), rate);
-      state.music.pump.gain.setValueAtTime(1 - .45 * section.kick, t); state.music.pump.gain.linearRampToValueAtTime(1, t + sixteenth * 3);
+      trigger(kicker, music.kick, t, section.kick * mixOf('kick'), rate); trigger(kicker, music.rumble, t, section.kick * mixOf('kick'), rate);
+      music.pump.gain.setValueAtTime(1 - .45 * section.kick, t); music.pump.gain.linearRampToValueAtTime(1, t + sixteenth * 3);
     }
     kickTimes.push(t); if (kickTimes.length > 8) kickTimes.shift();
     if (!state.finished && !LEVELS[state.level].sonar) trigger(kicker, sources.target, t, .8, beatRate() * rate);
   }
   const hat = tr.hats[bar];
   if (hat) {
-    if (!(fill && bar > 12)) trigger(bank[tr.hat], state.music.hats, t, hat * section.hats * mixOf('hats'));
+    if (!(fill && bar > 12)) trigger(bank[tr.hat], music.hats, t, hat * section.hats * mixOf('hats'));
     if (!state.finished && !LEVELS[state.level].sonar) trigger(bank[tr.hat], sources.target, t, hat, beatRate());
   }
   if (beat === 2) {
@@ -289,41 +302,41 @@ function playStep(i, t, sixteenth) {
   const ostinato = section.stab * mixOf('ost');
   if (ostinato > .05 && bar % 2 === 0) {
     const n = [0, 0, 12, 0, 0, 8, 0, 7][bar >> 1] + tr.padLine[Math.floor(barIndex / 4) % tr.padLine.length];
-    state.music.ost.forEach((o, k) => o.frequency.setValueAtTime(hz(tr.root + (k < 2 ? 24 : 12) + n), t));
-    const g = state.music.ostEnv.gain, f = state.music.ostFilter.detune;
+    music.ost.forEach((o, k) => o.frequency.setValueAtTime(hz(tr.root + (k < 2 ? 24 : 12) + n), t));
+    const g = music.ostEnv.gain, f = music.ostFilter.detune;
     g.cancelScheduledValues(t); g.setTargetAtTime(1, t, .004); g.setTargetAtTime(0, t + sixteenth * 1.4, .05);
     f.cancelScheduledValues(t); f.setTargetAtTime(2400, t, .003); f.setTargetAtTime(0, t + .01, .09);
   }
   // A brass swell (braam) opens the chords, the full groove, the breakdown and the peak.
-  if (bar === 0 && section !== previous && (section.stab > .05 || section.dubAcid) && mixOf('braam')) trigger(bank.braam, state.music.braam, t, mixOf('braam'), rate);
+  if (bar === 0 && section !== previous && (section.stab > .05 || section.dubAcid) && mixOf('braam')) trigger(bank.braam, music.braam, t, mixOf('braam'), rate);
   const bassLine = BASS[barIndex % BASS.length], sub = section.sub * mixOf('sub');
   if (sub > .05 && bar in bassLine) {
-    const [n, length, velocity] = bassLine[bar], g = state.music.bassEnv.gain, cutoff = state.music.bassFilter.frequency;
-    state.music.bass.forEach(o => o.frequency.setValueAtTime(hz(tr.root + n), t));
+    const [n, length, velocity] = bassLine[bar], g = music.bassEnv.gain, cutoff = music.bassFilter.frequency;
+    music.bass.forEach(o => o.frequency.setValueAtTime(hz(tr.root + n), t));
     g.cancelScheduledValues(t); g.setTargetAtTime(.18 * velocity * sub, t, .01); g.setTargetAtTime(0, t + length * sixteenth * .85, .08);
     cutoff.cancelScheduledValues(t); cutoff.setTargetAtTime(300 + 300 * velocity, t, .005); cutoff.setTargetAtTime(220, t + .01, .15);
   }
   // Open hat, clap and snare follow the kick, so they leave with it in the breaks.
   const open = Math.max(section.open, section.kick * .75) * mixOf('open'), clap = Math.max(section.clap, section.kick * .8) * mixOf('clap');
   const snare = section.kick * .8 * mixOf('snare'), clang = mixOf('clang');
-  if (open > .05 && OPEN_HAT.includes(bar)) trigger(bank.openHat, state.music.open, t, open);
-  if (clap > .05 && CLAP.includes(bar)) trigger(bank.clap, state.music.clap, t, clap);
+  if (open > .05 && OPEN_HAT.includes(bar)) trigger(bank.openHat, music.open, t, open);
+  if (clap > .05 && CLAP.includes(bar)) trigger(bank.clap, music.clap, t, clap);
   // A pickup clap leads into every phrase; a crash marks each section that arrives with a kick, the return after the break above all.
-  if (clap > .05 && bar === 15 && barIndex % 4 === 3) trigger(bank.clap, state.music.clap, t, clap * .6);
-  if (bar === 0 && section.kick > .05 && (barIndex % 8 === 0 || !previous.kick)) trigger(bank.crash, state.music.crash, t, mixOf('crash'));
+  if (clap > .05 && bar === 15 && barIndex % 4 === 3) trigger(bank.clap, music.clap, t, clap * .6);
+  if (bar === 0 && section.kick > .05 && (barIndex % 8 === 0 || !previous.kick)) trigger(bank.crash, music.crash, t, mixOf('crash'));
   // 909 ride on the eighths, the off-beats louder; it follows the kick.
   const ride = Math.max(section.ride, section.kick * .6) * mixOf('ride');
-  if (ride > .05 && bar % 2 === 0) trigger(bank.ride, state.music.ride, t, ride * (beat === 2 ? 1 : .55));
-  if (snare > .05 && (bar === 4 || bar === 12)) trigger(bank.snare, state.music.snare, t, snare);
+  if (ride > .05 && bar % 2 === 0) trigger(bank.ride, music.ride, t, ride * (beat === 2 ? 1 : .55));
+  if (snare > .05 && (bar === 4 || bar === 12)) trigger(bank.snare, music.snare, t, snare);
   // The stab rhythm is the track's; it rings in the dub delay.
   // The floor keeps a track's stab once the music has started, not in the drums-only intro and outro.
   const floor = section.sub > .05 || section.stab > .05 ? tr.stabFloor ?? 0 : 0, stab = Math.max(section.stab, floor) * mixOf('stab');
-  if (stab > .05 && tr.stabSteps.includes(bar) && barIndex % tr.stabEvery === 0) trigger(bank[tr.stab], state.music.stab, t, stab * (.6 + .4 * state.hits / HITS_PER_LEVEL), rate);
+  if (stab > .05 && tr.stabSteps.includes(bar) && barIndex % tr.stabEvery === 0) trigger(bank[tr.stab], music.stab, t, stab * (.6 + .4 * state.hits / HITS_PER_LEVEL), rate);
   // A sparse M1 piano chord on an off-beat every four bars, left to ring in the hall and the echo.
   const piano = section.stab * (stripped('m1') ? 0 : (tr.m1Mix ?? 1) * desk('m1'));
-  if (piano > .05 && barIndex % 4 === 1 && bar === 2) trigger(bank.m1Piano, state.music.m1, t, piano, rate);
-  if (piano > .05 && barIndex % 8 === 6 && bar === 10) trigger(bank.m1Piano, state.music.m1, t, piano * .6, rate * 2 ** (1 / 12));
+  if (piano > .05 && barIndex % 4 === 1 && bar === 2) trigger(bank.m1Piano, music.m1, t, piano, rate);
+  if (piano > .05 && barIndex % 8 === 6 && bar === 10) trigger(bank.m1Piano, music.m1, t, piano * .6, rate * 2 ** (1 / 12));
   const metalHit = section.clang * clang;
-  if (metalHit > .05 && (tr.clangSteps ?? [13]).includes(bar) && (tr.clangSteps || barIndex % 4 === 3)) trigger(bank.clang, state.music.clang, t, metalHit);
+  if (metalHit > .05 && (tr.clangSteps ?? [13]).includes(bar) && (tr.clangSteps || barIndex % 4 === 3)) trigger(bank.clang, music.clang, t, metalHit);
 }
-export const kickTimes = [];
+export const kickTimes: number[] = [];

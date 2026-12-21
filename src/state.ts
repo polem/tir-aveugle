@@ -1,9 +1,15 @@
+import type { DifficultyKey } from './config/difficulty';
+import type { World } from './config/worlds';
+import type { Music } from './audio/music';
+
+// Game state shared across modules: written by one, read by others.
 export const state = {
-  difficulty: localStorage.getItem('tir-aveugle.difficulty') ?? 'normal',
-  eddies: undefined,
-  world: undefined,
+  difficulty: (localStorage.getItem('tir-aveugle.difficulty') ?? 'normal') as DifficultyKey,
+  eddies: undefined as HTMLImageElement | undefined,
+  // Set by setWorld before anything reads it.
+  world: undefined as unknown as World,
   bannerTime: 0,
-  music: undefined,
+  music: undefined as Music | undefined,
   musicOn: localStorage.getItem('tir-aveugle.music') !== '0',
   step: 0,
   generation: 0,
@@ -36,5 +42,5 @@ export const state = {
   stickHeld: false,
   studio: false,
   studioPaused: false,
-  studioTaps: null,
+  studioTaps: null as AnalyserNode[] | null,
 };

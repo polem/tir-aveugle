@@ -7,26 +7,27 @@ import { groundGeo, noise, paintGround, terrain } from './terrain';
 import { tint, w } from './scratch';
 import { groundBounce, sunLight } from './lighting';
 import { planet, stars, sun, twin } from './celestial';
+import type { Part, World } from '../config/worlds';
 
-export function skin(world) {
+export function skin(world: World) {
   if (world.skin) return;
   world.skin = { soil: PLAIN, stone: PLAIN, deck: PLAIN };
-  for (const part in PARTS) if (world[part]) Promise.all(PARTS[part].map(kind => photo(world[part][0], kind)))
+  for (const part of Object.keys(PARTS) as Part[]) if (world[part]) Promise.all(PARTS[part].map(kind => photo(world[part]![0], kind)))
     // A failed download leaves the procedural surface in place.
-    .then(([map, normalMap, arm = white]) => { world.skin[part] = { map, normalMap, arm, gain: gainOf(map.image) }; dress(world); }, () => {});
+    .then(([map, normalMap, arm = white]) => { world.skin![part] = { map, normalMap, arm, gain: gainOf(map.image) }; dress(world); }, () => {});
 }
 // A world's own materials are dressed even while it waits off screen, so that its shaders can be linked ahead; the shared ground and rocks follow the world on screen.
-export function dress(of) {
-  const { soil, stone, deck } = of.skin, { material } = ground, { deckMat } = of;
-  for (const [rocks, color] of [...of === state.world ? [[rockMat, new THREE.Color(of.rock)]] : [], ...of.stones ?? []]) {
-    rocks.map = stone.map; if (!lean) rocks.normalMap = stone.normalMap; rocks.color.copy(color).multiply(stone.gain);
+export function dress(of: World) {
+  const { soil, stone, deck } = of.skin!, { material } = ground, { deckMat } = of;
+  for (const [rocks, color] of [...of === state.world ? [[rockMat, new THREE.Color(of.rock)] as const] : [], ...of.stones ?? []]) {
+    rocks.map = stone.map; if (!lean) rocks.normalMap = stone.normalMap!; rocks.color.copy(color).multiply(stone.gain);
   }
   if (of === state.world) {
-    material.map = soil.map; if (!lean) { material.normalMap = soil.normalMap; material.roughnessMap = material.aoMap = soil.arm; }
+    material.map = soil.map; if (!lean) { material.normalMap = soil.normalMap!; material.roughnessMap = material.aoMap = soil.arm; }
     [soil.map, soil.normalMap, soil.arm].forEach(map => map?.repeat.setScalar(300 / (state.world.soil?.[1] ?? 3)));
     paintGround();
   }
-  if (deckMat) { deckMat.map = deck.map; deckMat.normalMap = deck.normalMap; deckMat.roughnessMap = deckMat.metalnessMap = deckMat.aoMap = deck.arm; deckMat.color.set(0x2c2e33).multiplyScalar((deck.gain.r + deck.gain.g + deck.gain.b) / 3); }
+  if (deckMat) { deckMat.map = deck.map; deckMat.normalMap = deck.normalMap!; deckMat.roughnessMap = deckMat.metalnessMap = deckMat.aoMap = deck.arm; deckMat.color.set(0x2c2e33).multiplyScalar((deck.gain.r + deck.gain.g + deck.gain.b) / 3); }
 }
 
 export const ground = new THREE.Mesh(groundGeo, new THREE.MeshStandardMaterial({ vertexColors: true, map: grain, roughness: 1, ...lean ? {} : { normalMap: regolith, roughnessMap: white, aoMap: white } }));
@@ -42,7 +43,7 @@ export const pad = new THREE.Mesh(mergeGeometries([new THREE.RingGeometry(1.2, 1
 pad.position.y = .01; pad.receiveShadow = true;
 
 export const rock = new THREE.Object3D(), land = new THREE.Group().add(ground);
-function strew(mesh, minSize, maxSize, minRadius, reach) {
+function strew<T extends THREE.InstancedMesh>(mesh: T, minSize: number, maxSize: number, minRadius: number, reach: number) {
   for (let i = 0; i < mesh.count; i++) {
     const size = minSize + Math.random() ** 3 * (maxSize - minSize), a = Math.random() * 7, r = minRadius + Math.random() ** 2 * reach;
     rock.position.set(Math.sin(a) * r, 0, Math.cos(a) * r); rock.position.y = terrain(rock.position.x, rock.position.z) + size * .2;
@@ -66,9 +67,9 @@ const rockSets = [0, 9, 18].map(seed => {
 export const pebbles = strew(new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), new THREE.MeshStandardMaterial({ roughness: 1, flatShading: true }), 600), .02, .1, 1.5, 22);
 pebbles.castShadow = false;
 // The Quest and phones cannot afford the desktop shadow map and scatter density.
-export const thinned = [];
-export let sparse;
-export function setQuality(light) {
+export const thinned: THREE.InstancedMesh[] = [];
+export let sparse: boolean;
+export function setQuality(light: boolean) {
   sparse = light; thinned.forEach(mesh => { mesh.count = Math.ceil(mesh.userData.full / (light ? 2 : 1)); if (mesh.userData.fullShadow) mesh.castShadow = !light; });
   sunLight.shadow.mapSize.setScalar(light ? 1024 : 2048); sunLight.shadow.radius = light ? 1.5 : 2.5; sunLight.shadow.map?.dispose(); sunLight.shadow.map = null;
   pebbles.count = light ? 150 : 600; rockSets.forEach(set => set.count = light ? 6 : 14);
