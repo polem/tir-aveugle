@@ -3,16 +3,14 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "tsc --noEmit && vite build",
-    "preview": "vite preview"
+    "dev": "bun --hot dev.ts",
+    "build": "tsc --noEmit && bun build ./index.html --outdir dist --minify && cp -R public/. dist/"
   },
   "dependencies": {
     "three": "0.160.0"
   },
   "devDependencies": {
     "@types/three": "0.160.0",
-    "typescript": "^7.1.2",
-    "vite": "^8.4.5"
+    "typescript": "^7.1.2"
   }
 }
