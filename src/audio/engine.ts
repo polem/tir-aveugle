@@ -1,0 +1,42 @@
+import { noiseBuffer } from './dsp';
+import { lean } from '../render/renderer';
+
+export let ac, master, reverbSend, beaconBus, aimFilter, occlusion, ambience;
+
+export function out(node, wet = 0) {
+  node.connect(master);
+  if (wet) { const g = new GainNode(ac, { gain: wet }); node.connect(g); g.connect(reverbSend); }
+}
+
+export function spatial(position, refDistance = 1.5) {
+  const p = new PannerNode(ac, { panningModel: 'HRTF', distanceModel: 'inverse', refDistance, rolloffFactor: 1.2 });
+  if (position) setPannerPosition(p, position);
+  return p;
+}
+export function setPannerPosition(p, v) { p.positionX.value = v.x; p.positionY.value = v.y; p.positionZ.value = v.z; }
+
+export function initAudio() {
+  // iOS: play through the silent switch, like a media app.
+  if (navigator.audioSession) navigator.audioSession.type = 'playback';
+  ac = new AudioContext();
+  master = new DynamicsCompressorNode(ac, { threshold: -14, knee: 8, ratio: 4, attack: .003, release: .2 });
+  master.connect(ac.destination);
+
+  // A short room tail helps front/back localisation, which bare HRTF does poorly.
+  const reverb = new ConvolverNode(ac, { buffer: noiseBuffer(ac, lean ? 1.1 : 1.6, 2, x => Math.pow(1 - x, 4)) });
+  reverbSend = new GainNode(ac, { gain: .35 }); reverbSend.connect(reverb); reverb.connect(master);
+
+  beaconBus = new GainNode(ac, { gain: 0 }); out(beaconBus, .25);
+  aimFilter = new BiquadFilterNode(ac, { frequency: 20000, Q: .7 });
+
+  ambience = new GainNode(ac, { gain: 0 }); ambience.connect(master);
+  occlusion = new BiquadFilterNode(ac, { frequency: 20000, Q: .5 });
+  sources.target = spatial(); sources.target.connect(aimFilter); aimFilter.connect(occlusion); occlusion.connect(beaconBus);
+  sources.decoy = spatial(); sources.decoy.connect(beaconBus);
+
+
+
+
+}
+
+export const sources = {};

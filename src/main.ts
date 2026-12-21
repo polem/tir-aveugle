@@ -1,0 +1,44 @@
+import './style.css';
+// Evaluated in this order: each module builds its part of the scene, the audio graph or the UI as it loads.
+import './config/levels';
+import './config/worlds';
+import './config/difficulty';
+import './render/renderer';
+import './render/textures';
+import './render/scratch';
+import './render/lighting';
+import './render/celestial';
+import './render/terrain';
+import './render/surfaces';
+import './render/land';
+import './render/sky';
+import './render/particles';
+import './render/scenery';
+import './render/drones';
+import './render/overlays';
+import './audio/engine';
+import './audio/dsp';
+import './audio/mixer';
+import './audio/music';
+import './audio/sounds';
+import './audio/bank';
+import './game/game';
+import './game/weapon';
+import './game/effects';
+import './game/shoot';
+import './input/gyro';
+import './input';
+import './render/post';
+import './loop';
+import './studio';
+import './menu';
+import { debris, shield, shock } from './game/effects';
+import { casings, scorches, slugs, viewScene } from './game/weapon';
+import { sparks } from './render/particles';
+import { banner, clockFace, ear, guide, panel, veil } from './render/overlays';
+import { twin } from './render/celestial';
+import { cam, renderer, scene } from './render/renderer';
+
+// Link every effect's shader behind the menu, so the first shot and the first hit do not stall a frame.
+const dormant = [...debris, ...slugs, ...casings, ...scorches, sparks, shock, shield, banner, ear, veil, guide, panel, clockFace, twin].filter(o => !o.visible);
+dormant.forEach(o => o.visible = true); renderer.compile(scene, cam); renderer.compile(viewScene, cam); renderer.render(scene, cam); dormant.forEach(o => o.visible = false);
