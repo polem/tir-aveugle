@@ -9,7 +9,9 @@ export const softDot = radial(64, [[0, '#fff'], [1, 'rgba(255,255,255,0)']]);
 export interface Particle { position: THREE.Vector3; velocity: THREE.Vector3; color: THREE.Color; age: number; life: number; size: number; grow: number; gravity: number; opacity: number; additive: boolean }
 export interface Emission { color: THREE.ColorRepresentation; size: number; life: number; grow?: number; gravity?: number; additive?: boolean; opacity?: number; spread?: number; lift?: number; push?: THREE.Vector3 }
 export const particles = [...Array(64)].map((): Particle => ({ position: new THREE.Vector3(), velocity: new THREE.Vector3(), color: new THREE.Color(), age: 1, life: 0, size: 0, grow: 0, gravity: 0, opacity: 0, additive: false }));
-const sparkGeo = (new THREE.InstancedBufferGeometry() as THREE.BufferGeometry).copy(new THREE.PlaneGeometry(1, 1));
+// Built from the plane's attributes rather than copy(), which would take the plane's missing instanceCount and draw no instance.
+const plane = new THREE.PlaneGeometry(1, 1), sparkGeo = new THREE.InstancedBufferGeometry();
+sparkGeo.setIndex(plane.index); sparkGeo.setAttribute('position', plane.attributes.position); sparkGeo.setAttribute('uv', plane.attributes.uv);
 export const sparkAt = new THREE.InstancedBufferAttribute(new Float32Array(particles.length * 4), 4), sparkTint = new THREE.InstancedBufferAttribute(new Float32Array(particles.length * 4), 4);
 sparkGeo.setAttribute('at', sparkAt); sparkGeo.setAttribute('tint', sparkTint);
 export const sparks = new THREE.Mesh(sparkGeo, new THREE.ShaderMaterial({
