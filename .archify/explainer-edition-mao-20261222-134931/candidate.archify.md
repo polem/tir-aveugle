@@ -47,8 +47,8 @@ L'ingé son reçoit **les morceaux en MIDI et deux plugins qui contiennent les v
 | Autres batteries, accords, basse, ostinato, nappes | `src/audio/` | À réécrire en Faust {caution:Code} |
 | Filtres et niveaux des 8 sections | `SECTIONS` dans `music.ts` | Communs à tous les morceaux {caution:Code} |
 
-@callout level=warning title="Réglages que le jeu ne reprend pas"
-| `cutoff`, `resonance` et `filter decay` de l'acid suivent les sections du morceau. Le jeu ignore ceux du fichier exporté. |
+@callout level=warning title="Réglages que le jeu adapte"
+| `cutoff`, `resonance` et `filter decay` de l'acid s'entendent tels quels dans la section Groove. Les autres sections les font varier autour de cette base. |
 | Le volume du kick est ramené au même maximum dans le jeu. Seul son caractère compte. |
 | Le plugin du kick joue toujours en la. Le jeu l'accorde ensuite à chaque morceau. |
 

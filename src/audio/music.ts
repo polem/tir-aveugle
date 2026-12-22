@@ -19,27 +19,27 @@ function beatRate() {
 }
 // The notes, their dynamics, the swing and the tempo of each track live in public/tracks/<name>.mid, one MIDI track per part (see PARTS).
 // Here is only how they sound. root: MIDI note the drones, the tube and the kick are tuned to. kick/stab: bank buffers.
-// The acid synth's settings are in <name>.acid.json, exported by its plugin (faust/plugin); its cutoff, resonance and filter decay are not read, the arrangement drives them. A track without `kick` plays the Faust kick, set by <name>.kick.json.
-// q: acid resonance scale. ring/air: drone colour (Hz).
+// The acid synth's settings are in <name>.acid.json, exported by its plugin (faust/plugin). A track without `kick` plays the Faust kick, set by <name>.kick.json.
+// ring/air: drone colour (Hz).
 // mix: per-part level scale (1 when absent). echoSteps: dub delay time in sixteenths.
 interface Track {
-  name: string; root: number; kick?: Single; stab: Single; q: number; ring: number; air: number;
+  name: string; root: number; kick?: Single; stab: Single; ring: number; air: number;
   mix: Record<string, number>; echoSteps?: number;
 }
 export const TRACKS: Track[] = [
-  { name: 'Detroit', root: 33, stab: 'stab', q: .6, ring: 293, air: 1318,
+  { name: 'Detroit', root: 33, stab: 'stab', ring: 293, air: 1318,
     mix: { pads: 1.6, sheen: .6, seq: .6, clang: .2 } },
-  { name: 'Dub', root: 31, kick: 'dubKick', stab: 'dubChord', q: .3, ring: 211, air: 1175,
+  { name: 'Dub', root: 31, kick: 'dubKick', stab: 'dubChord', ring: 211, air: 1175,
     mix: { m1: .6, braam: .5, pads: 0, drone: .8, echo: 1.5, ride: .6, air: .3, hats: .6, open: .5, clap: .7, snare: .8, rumble: 1.2 } },
-  { name: 'Acid', root: 29, stab: 'stab', q: 1.1, ring: 367, air: 880,
+  { name: 'Acid', root: 29, stab: 'stab', ring: 367, air: 880,
     mix: { ost: .5, braam: .5, seq: 1.6, pads: 0, drone: .3, sheen: 0, clang: .3, echo: .5, clap: 1.2, open: 1.2 } },
-  { name: 'Ambient', root: 35, kick: 'boom', stab: 'bell', q: .2, echoSteps: 6, ring: 523, air: 1976,
+  { name: 'Ambient', root: 35, kick: 'boom', stab: 'bell', echoSteps: 6, ring: 523, air: 1976,
     mix: { m1: 1.2, ost: .6, kick: .45, snare: .3, clap: .3, hats: .4, open: .3, ride: .5, seq: .8, pads: 1.8, drone: 1.2, air: 1.6, echo: 1.6, rumble: .4, sub: .5 } },
-  { name: 'Electro', root: 34, kick: 'boom', stab: 'blip', q: .8, ring: 177, air: 1047,
+  { name: 'Electro', root: 34, kick: 'boom', stab: 'blip', ring: 177, air: 1047,
     mix: { ost: .8, braam: .5, pads: 0, drone: .4, sheen: 1.2, seq: 1.3, clap: 1.3, snare: 1.2, open: .4, ride: .6, air: 1.5, clang: .5, rumble: .5 } },
-  { name: 'Minimal', root: 32, stab: 'blip', q: .4, echoSteps: 5, ring: 443, air: 1568,
+  { name: 'Minimal', root: 32, stab: 'blip', echoSteps: 5, ring: 443, air: 1568,
     mix: { pads: 0, drone: .3, sheen: 0, air: 0, echo: .5, seq: 1.2, stab: 1.2, hats: 1.2 } },
-  { name: 'Industriel', root: 33, kick: 'iron', stab: 'stab', q: .8, echoSteps: 4, ring: 619, air: 2093,
+  { name: 'Industriel', root: 33, kick: 'iron', stab: 'stab', echoSteps: 4, ring: 619, air: 2093,
     mix: { braam: 1.2, pads: .2, drone: 1.2, sheen: 1.8, clang: 2, stab: .6, seq: 1.2, rumble: .25, air: .6, open: .5 } },
 ];
 // Adaptive layer, after Endel: the track reacts to the player rather than only to the clock.
@@ -58,7 +58,7 @@ const stripped = (key: string) => !state.studio && LEVELS[state.level].strip && 
 const track = () => TRACKS[state.level], transpose = () => 2 ** ((track().root - ROOT) / 12), mixOf = (key: string) => stripped(key) ? 0 : (track().mix[key] ?? 1) * desk(key);
 // The mix of a 64-bar loop, under the notes of the MIDI file. Levels glide from the previous section over its first `ramp` bars.
 // Only the parts that hold a sound are levelled here; the drums and the samples take theirs from their notes' velocity.
-// acid: cutoff in Hz, q: resonance in dB, decay: filter envelope time.
+// acid (cutoff, Hz), q (resonance, dB) and decay (s) move the acid's filter around the track's own settings, which are heard as set in the groove section.
 // Kerri Chandler-style DJ structure: drums alone to mix in, then the bass, the chords, the full groove, a breakdown on the
 // chords alone, a hard return of the kick, the peak, and drums alone again to mix out.
 type Level = typeof LEVELS_OF_MIX[number];
@@ -74,6 +74,7 @@ export const SECTIONS: Section[] = [
   { bars: 8, tone: 12000, acidMix: 1, echoFb: .4, stabTone: 2400, thin: 20, sub: 1, ost: .8, sheen: .4, pads: .6, air: .6, acid: 900, q: 17, decay: .16 },
   { bars: 8, tone: 3000, acidMix: 0, echoFb: .25, stabTone: 600, thin: 40, sub: .3, pads: .05, air: .2, sheen: .2, acid: 200, q: 10, decay: .1 },
 ];
+const GROOVE = { acid: 420, q: 14, decay: .14 };
 // Filter cutoffs glide in octaves over the whole section; levels glide linearly over its first `ramp` bars.
 const SWEEPS = ['tone', 'thin', 'stabTone'] as const;
 const LEVELS_OF_MIX = ['sub', 'ost', 'pads', 'air', 'sheen', 'dubAcid', 'acidMix', 'echoFb', 'acid', 'q', 'decay'] as const;
@@ -268,20 +269,18 @@ function playStep(i: number, t: number, sixteenth: number) {
   const bar = i % 16, beat = i % 4, barIndex = Math.floor(i / 16) % ARRANGEMENT.length;
   const section = ARRANGEMENT[barIndex], tr = track();
   if (bar === 0) {
-    const { param } = music.acid;
-    param('cutoff').setTargetAtTime(section.acid, t, 32 * sixteenth);
+    const { param } = music.acid, { acid } = loaded[state.level];
+    param('cutoff').setTargetAtTime(acid.cutoff * section.acid / GROOVE.acid, t, 32 * sixteenth);
     // Each bar's value is the end-of-bar target, so the ramps chain into one continuous sweep.
     const end = t + 16 * sixteenth;
     music.lowpass.frequency.exponentialRampToValueAtTime(section.tone, end); music.thin.frequency.exponentialRampToValueAtTime(section.thin, end);
     music.stabTone.frequency.exponentialRampToValueAtTime(section.stabTone, end);
-    // The arrangement drives the cutoff, the resonance and the filter's decay; the rest is the track's own setting.
-    const { acid } = loaded[state.level];
     for (const name of ['wave', 'filter_depth', 'release', 'drive']) param(name).setValueAtTime(acid[name], t);
     param('metal').setTargetAtTime(acid.metal, t, 1); param('metal_pitch').setTargetAtTime(acid.metal_pitch, t, 6);
-    param('filter_decay').setValueAtTime(section.decay, t);
+    param('filter_decay').setValueAtTime(acid.filter_decay * section.decay / GROOVE.decay, t);
     music.tube.delayTime.setTargetAtTime(1 / hz(tr.root + 24), t, 3);
     holdLevels(section, t);
-    param('resonance').setTargetAtTime(section.q * tr.q, t, 16 * sixteenth);
+    param('resonance').setTargetAtTime(acid.resonance * section.q / GROOVE.q, t, 16 * sixteenth);
     music.acidDub.gain.setTargetAtTime(section.dubAcid * .3, t, .5);
     music.echo.delayTime.setValueAtTime(sixteenth * (tr.echoSteps ?? 3), t);
     // Each four-bar phrase opens the choir's filter to a new height.
