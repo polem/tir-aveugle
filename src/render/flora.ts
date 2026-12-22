@@ -2,6 +2,7 @@
 // and vertex colours that darken what lies deep inside.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { lean } from './renderer';
 import { canvasTexture } from './textures';
 import { randFloat, smooth } from '../util';
 
@@ -26,6 +27,7 @@ const bough = (snow: boolean) => canvasTexture(512, 256, ctx => {
     if (snow) for (let k = 0; k < reach * .8; k += 5) { ctx.fillStyle = `rgba(255,255,255,${randFloat(.75, 1)})`; ctx.beginPath(); ctx.ellipse(x + k * lean, 128 + side * k, randFloat(6, 12), randFloat(5, 9), .6 * side, 0, 7); ctx.fill(); }
   }
 });
+let needles: THREE.Texture | undefined;
 const bambooCard = canvasTexture(256, 256, ctx => {
   for (let i = 0; i < 46; i++) {
     const x = randFloat(40, 216), y = randFloat(20, 150); ctx.save(); ctx.translate(x, y); ctx.rotate(Math.PI / 2 + randFloat(-.9, .9)); ctx.fillStyle = grey(randFloat(120, 255));
@@ -88,9 +90,9 @@ export const TREES = {
     wood: wood([...roots(.3), pole([0, .2, 0], [.15, 1.7, .1], .32, .24), pole([.15, 1.6, .1], [-.1, 3.4, 0], .25, .15), pole([.1, 1.8, .1], [1.5, 3.6, .5], .15, .06), pole([0, 2.2, 0], [-1.5, 3.9, -.4], .15, .06), pole([-.05, 2.8, 0], [.3, 4.6, -1.2], .12, .05), pole([-.1, 3.2, 0], [-.3, 5.2, .5], .13, .05)]),
     leaves: mergeGeometries([...crown(30, at(0, 5.1, 0), at(1.8, 1.2, 1.8), 1.6), ...crown(18, at(1.8, 4, .5), at(1.1, .75, 1.1), 1.35), ...crown(18, at(-1.8, 4.3, -.4), at(1.1, .75, 1.1), 1.35), ...crown(14, at(.3, 4.6, -1.7), at(1, .75, 1), 1.3), ...crown(12, at(-.4, 4.2, 1.6), at(1, .6, .9), 1.25)]), map: leafCard,
   }),
-  pine: () => ({ wood: wood(PINE), leaves: boughs(15, 1.5, 2), map: bough(false) }),
+  pine: () => ({ wood: wood(PINE), leaves: boughs(15, 1.5, 2), map: needles ??= bough(false) }),
   // Old pines of the clearing: bare trunks below, boughs far above.
-  tall: () => ({ wood: wood([...PINE, ...[...Array(7)].map((_, i) => { const a = i * 2.4, y = 1.5 + i * .28; return pole([0, y, 0], [Math.cos(a) * .7, y + .06, Math.sin(a) * .7], .035, .012, 4); })]), leaves: boughs(11, 3, 1.7), map: bough(false) }),
+  tall: () => ({ wood: wood([...PINE, ...[...Array(7)].map((_, i) => { const a = i * 2.4, y = 1.5 + i * .28; return pole([0, y, 0], [Math.cos(a) * .7, y + .06, Math.sin(a) * .7], .035, .012, 4); })]), leaves: boughs(11, 3, 1.7), map: needles ??= bough(false) }),
   snowy: () => ({ wood: wood(PINE), leaves: boughs(15, 1.2, 2.1), map: bough(true) }),
   bamboo: () => ({
     wood: tone(mergeGeometries([...Array(9)].flatMap((_, i) => [new THREE.CylinderGeometry(.052, .055, 1, 5, 1, true).translate(0, i + .3, 0), new THREE.CylinderGeometry(.066, .066, .045, 5, 1, true).translate(0, i + .8, 0)])), (_, y) => .45 + .55 * smooth(y, 0, 5)),
@@ -103,8 +105,9 @@ export const fern = { map: frond, geo: mergeGeometries([...Array(9)].map((_, k) 
   return tone(facing(geo.rotateY(a), Math.sin(a) * .4, .9, Math.cos(a) * .4), (x, _y, z) => .35 + .65 * Math.min(Math.hypot(x, z), 1));
 })) };
 // Curved blades, each narrowing to a point; the roots take the shade of the tuft.
-export const tuft = mergeGeometries([...Array(11)].map((_, k) => {
-  const a = k * 2.4, r = Math.sqrt(k / 11) * .42, tall = randFloat(.55, 1.05), bend = randFloat(.12, .5), geo = new THREE.PlaneGeometry(.075, 1, 1, 3), pos = geo.attributes.position;
+const BLADES = lean ? 6 : 11;
+export const tuft = mergeGeometries([...Array(BLADES)].map((_, k) => {
+  const a = k * 2.4, r = Math.sqrt(k / BLADES) * .42, tall = randFloat(.55, 1.05), bend = randFloat(.12, .5), geo = new THREE.PlaneGeometry(lean ? .11 : .075, 1, 1, lean ? 2 : 3), pos = geo.attributes.position;
   for (let i = 0; i < pos.count; i++) { const v = pos.getY(i) + .5; pos.setXYZ(i, pos.getX(i) * (1 - v * .92), v * tall, v * v * bend); }
   geo.deleteAttribute('uv');
   return tone(facing(geo.rotateY(a + randFloat(-.6, .6)).translate(Math.cos(a) * r, 0, Math.sin(a) * r), 0, 1, 0), (_, y) => .22 + .78 * smooth(y, 0, .8));

@@ -8,11 +8,11 @@ import { cam, lean, maxRatio, renderer, scene } from './renderer';
 import { viewScene } from '../game/weapon';
 import { time } from './scenery';
 
-// Dynamic resolution: the pixel ratio drops while frames run late and climbs back once they are comfortably on time. A lone hitch, such as a shader linking, is no reason to.
+// Dynamic resolution: the pixel ratio drops while frames run late and climbs back once they are comfortably on time.
 export let pixelRatio = maxRatio, slowFor = 0, fastFor = 0, film: EffectComposer | undefined;
 export function pace(dt: number) {
   if (renderer.xr.isPresenting) return;
-  slowFor = dt > 1 / 45 ? slowFor + Math.min(dt, .1) : 0; fastFor = dt < 1 / 58 ? fastFor + dt : 0;
+  slowFor = dt > 1 / 45 ? slowFor + dt : 0; fastFor = dt < 1 / 58 ? fastFor + dt : 0;
   const next = slowFor > .5 ? Math.max(pixelRatio - .25, .75) : fastFor > 4 ? Math.min(pixelRatio + .25, maxRatio) : pixelRatio;
   if (next !== pixelRatio) { pixelRatio = next; slowFor = fastFor = 0; renderer.setPixelRatio(pixelRatio); film?.setPixelRatio(pixelRatio); }
 }

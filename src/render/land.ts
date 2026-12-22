@@ -6,7 +6,7 @@ import { coarse, lean, scene } from './renderer';
 import { groundGeo, noise, paintGround, terrain } from './terrain';
 import { tint, w } from './scratch';
 import { groundBounce, sunLight } from './lighting';
-import { planet, stars, sun } from './celestial';
+import { moon, stars, sun } from './celestial';
 import type { Part, World } from '../config/worlds';
 
 export function skin(world: World) {
@@ -47,7 +47,7 @@ function strew<T extends THREE.InstancedMesh>(mesh: T, minSize: number, maxSize:
   for (let i = 0; i < mesh.count; i++) {
     const size = minSize + Math.random() ** 3 * (maxSize - minSize), a = Math.random() * 7, r = minRadius + Math.random() ** 2 * reach;
     rock.position.set(Math.sin(a) * r, 0, Math.cos(a) * r); rock.position.y = terrain(rock.position.x, rock.position.z) + size * .2;
-    rock.scale.set(size, size * 1.6, size); rock.rotation.set(0, Math.random() * 7, (Math.random() - .5) * .5); rock.updateMatrix();
+    rock.scale.setScalar(size); rock.rotation.set(0, Math.random() * 7, (Math.random() - .5) * .5); rock.updateMatrix();
     mesh.setMatrixAt(i, rock.matrix); mesh.setColorAt(i, tint.setScalar(.55 + Math.random() * .5));
   }
   mesh.castShadow = mesh.receiveShadow = true; land.add(mesh); return mesh;
@@ -61,7 +61,7 @@ export const rockGeos = [0, 9, 18].map(seed => {
   for (let i = 0; i < pos.count; i++) {
     w.fromBufferAttribute(pos, i);
     w.multiplyScalar(1 + noise.noise(w.x * 1.2 + seed, w.y * 1.2, w.z * 1.2) * .55 + noise.noise(w.x * 4, w.y * 4 + seed, w.z * 4) * .14);
-    pos.setXYZ(i, w.x, w.y * .65, w.z);
+    pos.setXYZ(i, w.x, w.y, w.z);
   }
   geo.computeVertexNormals(); return geo;
 });
@@ -79,5 +79,5 @@ export function setQuality(light: boolean) {
 setQuality(coarse);
 export const skyBounce = groundBounce();
 // Everything the veil hides once the eyes are fully closed.
-export const backdrop = new THREE.Group().add(stars, sun, planet, land, pad);
+export const backdrop = new THREE.Group().add(stars, sun, moon, land, pad);
 scene.add(sunLight, skyBounce, backdrop);

@@ -12,7 +12,7 @@ import { cap, photosOf } from '../render/surfaces';
 import { SUN, sunLight } from '../render/lighting';
 import { plantTotems } from '../render/totems';
 import { VIEW_LIGHTS, spentMat, viewBounce, viewSun, weaponMetals } from './weapon';
-import { planet, stars, sun } from '../render/celestial';
+import { moon, stars, sun } from '../render/celestial';
 import { backdrop, dress, ground, land, pad, pebbles, rockMat, skin, skyBounce } from '../render/land';
 import { paintClouds, paintSky } from '../render/sky';
 import { SCENERY } from '../render/scenery';
@@ -111,7 +111,7 @@ export function setWorld(next: World) {
   [sunLight, viewSun, sun.material].forEach(lit => lit.color.set(star.color)); sunLight.intensity = VIEW_LIGHTS[0][1] = star.intensity;
   [skyBounce, viewBounce].forEach(light => { light.groundColor.set(bounceColor); light.color.set(state.world.ambient); }); skyBounce.intensity = VIEW_LIGHTS[2][1] = bounceLevel;
   sun.position.copy(SUN).multiplyScalar(300); sun.scale.setScalar(star.size);
-  if (planet.visible = !!state.world.body) { planet.position.set(...state.world.body.at); planet.scale.setScalar(state.world.body.size); }
+  if (moon.visible = !!state.world.body) { moon.position.set(...state.world.body.at); moon.scale.setScalar(state.world.body.size); }
   stars.geometry.setDrawRange(0, starCount); stars.material.size = starSize; stars.material.color.set(starColor);
   land.scale.y = state.world.relief; ground.material.roughness = state.world.roughness;
   pebbles.material.color.set(state.world.rock); rockMat.roughness = state.world.rockRoughness; pad.material.color.set(state.world.pad);

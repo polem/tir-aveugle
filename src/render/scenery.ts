@@ -10,8 +10,9 @@ import { noise, terrain } from './terrain';
 import { tint, w } from './scratch';
 import { bumpMaps, canvasTexture, radial, sprite } from './textures';
 import { HITS_PER_LEVEL, bearing } from '../config/levels';
+import { lean } from './renderer';
 import { ANISOTROPY, grain, regolith, rocky, white } from './surfaces';
-import { moonTex, stars } from './celestial';
+import { moonTex, paintMoon, stars } from './celestial';
 import type { World } from '../config/worlds';
 
 // Sway and drift run in the vertex shader, so they cost the CPU nothing however many instances move.
@@ -45,7 +46,7 @@ const around = (o: THREE.Object3D, min: number, max: number) => { const a = Math
 const settle = (o: THREE.Object3D, world: World, sink: number) => o.position.y = terrain(o.position.x, o.position.z) * world.relief - sink;
 // Rock faces: a tapered drum worn by noise at three scales, with strata stepping in as they rise. A sharp one becomes a ridged peak.
 function crag(top: number, seed: number) {
-  const drum = new THREE.CylinderGeometry(1, 1, 1, 72, 36).translate(0, .5, 0); drum.deleteAttribute('uv'); drum.deleteAttribute('normal');
+  const drum = new THREE.CylinderGeometry(1, 1, 1, lean ? 36 : 72, lean ? 18 : 36).translate(0, .5, 0); drum.deleteAttribute('uv'); drum.deleteAttribute('normal');
   const geo = mergeVertices(drum, 1e-3), pos = geo.attributes.position, sharp = top < .3, n = (scale: number, tall: number) => noise.noise(w.x * scale + seed, w.y * tall, w.z * scale - seed);
   for (let i = 0; i < pos.count; i++) {
     w.fromBufferAttribute(pos, i);
@@ -109,11 +110,11 @@ const ferns = (world: World, spots: Spot[], greens: number[]) => {
   const mesh = instances(fern.geo, leafy(BLOW, fern.map), spots.length, (o, i) => { plant(world, spots, () => Math.random() * 7)(o, i); return tint.set(greens[i % greens.length]).multiplyScalar(randFloat(.75, 1.15)); });
   mesh.receiveShadow = true; return mesh;
 };
-// Mossy boulders in twos and threes, ferns at their feet.
+// Mossy boulders in twos and threes, ferns at their feet. They keep behind the totems, whose light tells the score.
 const boulders = (world: World, count: number, min: number, max: number, greens?: number[]) => {
-  const hubs = spread(count, min, max, .5, 1.5), near = (each: number, small: number, big: number, far: number) => hubs.flatMap(([x, z, size]) => [...Array(each)].map((): Spot => { const a = Math.random() * 7, r = size * far * randFloat(.7, 1.2); return [x + Math.cos(a) * r, z + Math.sin(a) * r, randFloat(small, big)]; }));
+  const hubs = spread(count, min, max, .5, 1.5), near = (each: number, small: number, big: number, far: number) => hubs.flatMap(([x, z, size]) => [...Array(each)].map((): Spot => { around(rock, size * far * .7, size * far * 1.2); return [x + rock.position.x, z + rock.position.z, randFloat(small, big)]; }));
   const all = [...hubs, ...near(2, .25, .6, 1.3)], skin = stone(world, {}, 2.5);
-  const heaps = rockGeos.map((geo, k) => { const mine = all.filter((_, i) => i % 3 === k), mesh = instances(geo, skin, mine.length, (o, i) => { plant(world, mine, () => Math.random() * 7, -.2 * mine[i][2])(o, i); o.scale.y *= randFloat(1.1, 1.8); return tint.setScalar(randFloat(.75, 1.1)); }); mesh.castShadow = mesh.receiveShadow = true; return mesh; });
+  const heaps = rockGeos.map((geo, k) => { const mine = all.filter((_, i) => i % 3 === k), mesh = instances(geo, skin, mine.length, (o, i) => { plant(world, mine, () => Math.random() * 7, -.2 * mine[i][2])(o, i); o.scale.y *= randFloat(.7, 1.2); return tint.setScalar(randFloat(.75, 1.1)); }); mesh.castShadow = mesh.receiveShadow = true; return mesh; });
   return [...heaps, grounded(world, all, 1.7), ...greens ? [ferns(world, near(5, .55, 1, 1.5), greens)] : []];
 };
 const flowers = (world: World, count: number, colors: number[]) => instances(new THREE.IcosahedronGeometry(1, 0), new THREE.MeshLambertMaterial(), count, (o, i) => {
@@ -139,13 +140,13 @@ export const SCENERY: ((world: World) => THREE.Object3D)[] = [
   // The clearing: old pines, mossy boulders, ferns and fireflies.
   world => {
     const banks = mist(8, 0x90acdc, .22), group = new THREE.Group().add(...grove(world, 'tall', [...spread(22, 14.5, 25, 1.2, 1.9), ...spread(64, 25, 70, 1.5, 2.7)], 0x8a6a50, [0x4c7a5c, 0x3c6858, 0x5a8460]), ...grove(world, 'broad', spread(9, 16, 34, .8, 1.2), 0x6a5a4c, [0x5c8a50, 0x4c7c50]),
-      ...boulders(world, 15, 9.5, 30, [0x5c9450, 0x4c8450]),
+      ...boulders(world, 15, 13, 30, [0x5c9450, 0x4c8450]),
       cliffs(world, 7, 60, 110, [10, 22], [10, 24]), meadow(world, 6500, [0x5c8a58, 0x4a7a5c, 0x6c9460]), flowers(world, 160, [0xcfe0ff, 0xb4a8ff]), banks, fireflies(90, 0xffd070));
     group.userData.animate = (t: number) => banks.rotation.y = t * .01; return group;
   },
   // The canyon: mossy ochre cliffs, trees on both sides.
   world => new THREE.Group().add(cliffs(world, 9, 26, 46, [4, 8], [7, 14]), cliffs(world, 20, 60, 130, [12, 26], [26, 58]),
-    ...grove(world, 'broad', [...spread(14, 14.5, 24, .8, 1.3), ...spread(46, 24, 70, 1, 1.9)], 0x9c7c5c, [0x7c9c34, 0x64882c, 0x94a83c]), ...grove(world, 'pine', spread(30, 26, 80, 1.1, 2.2), 0x8a6a4c, [0x5c7c3c, 0x4c6c38]), ...boulders(world, 16, 9.5, 32, [0x7ca03c, 0x64902c]),
+    ...grove(world, 'broad', [...spread(14, 14.5, 24, .8, 1.3), ...spread(46, 24, 70, 1, 1.9)], 0x9c7c5c, [0x7c9c34, 0x64882c, 0x94a83c]), ...grove(world, 'pine', spread(30, 26, 80, 1.1, 2.2), 0x8a6a4c, [0x5c7c3c, 0x4c6c38]), ...boulders(world, 16, 13, 32, [0x7ca03c, 0x64902c]),
     meadow(world, 6000, [0x8c9c3c, 0x748c34, 0xb0a850]), flowers(world, 140, [0xfff0c0, 0xffc850]), falling(50, 0x9cb040, .13)),
   // The bamboo grove: clumps of canes, light falling through the mist.
   world => {
@@ -156,13 +157,13 @@ export const SCENERY: ((world: World) => THREE.Object3D)[] = [
       ctx.fillStyle = across; ctx.fillRect(0, 0, 64, 256); ctx.globalCompositeOperation = 'destination-in'; ctx.fillStyle = down; ctx.fillRect(0, 0, 64, 256);
     });
     const rays = billboards(shaft, 9, { color: 0xfff0b8, blending: THREE.AdditiveBlending, toneMapped: false, fog: false }, o => { around(o, 12, 30); o.position.y = 9; o.scale.set(randFloat(2, 5), 20, 1); }), banks = mist(12, 0xf0f4d4, .5);
-    const group = new THREE.Group().add(...grove(world, 'bamboo', canes, 0x8ca048, [0x8cac3c, 0x74983c, 0xa8bc50]), meadow(world, 5000, [0x7c8c3c, 0x94983c], .6), rays, banks, ...boulders(world, 12, 9.5, 26, [0x8cb048, 0x74a03c]),
+    const group = new THREE.Group().add(...grove(world, 'bamboo', canes, 0x8ca048, [0x8cac3c, 0x74983c, 0xa8bc50]), meadow(world, 5000, [0x7c8c3c, 0x94983c], .6), rays, banks, ...boulders(world, 12, 13, 26, [0x8cb048, 0x74a03c]),
       ...lanterns(world, spread(7, 13, 20, 1, 1.2)), falling(70, 0xb8c450, .11));
     group.userData.animate = (t: number) => { banks.rotation.y = t * .012; rays.material.opacity = .16 + .05 * Math.sin(t * .6); }; return group;
   },
   // The pass: snow-laden pines under high peaks.
   world => new THREE.Group().add(cliffs(world, 16, 110, 175, [34, 60], [60, 120], .06), cliffs(world, 14, 24, 60, [2.5, 6], [3, 9]),
-    ...grove(world, 'snowy', [...spread(12, 14.5, 26, .8, 1.4), ...spread(50, 26, 95, 1, 2.3)], 0x7c6450, [0xffffff, 0xe4eef4]), ...grove(world, 'pine', [...spread(10, 14.5, 28, .9, 1.6), ...spread(40, 26, 90, 1, 2.4)], 0x7c6450, [0x64907c, 0x547c70]), ...boulders(world, 16, 9.5, 34), meadow(world, 420, [0xc8b884, 0xa89c70], .5),
+    ...grove(world, 'snowy', [...spread(12, 14.5, 26, .8, 1.4), ...spread(50, 26, 95, 1, 2.3)], 0x7c6450, [0xffffff, 0xe4eef4]), ...grove(world, 'pine', [...spread(10, 14.5, 28, .9, 1.6), ...spread(40, 26, 90, 1, 2.4)], 0x7c6450, [0x64907c, 0x547c70]), ...boulders(world, 16, 13, 34), meadow(world, 420, [0xc8b884, 0xa89c70], .5),
     motes(420, 26, 13, { size: .07, color: 0xffffff, opacity: .85 }, 'transformed.y = mod(position.y - time * .7, 13.); transformed.x += sin(time * .5 + position.y) * .6;')),
   // The ruins: broken arches in the flowers.
   world => {
@@ -171,7 +172,7 @@ export const SCENERY: ((world: World) => THREE.Object3D)[] = [
     const arches = instances(model('arch'), worn, 9, place(15, 44, .9, 1.7), false), broken = instances(model('arch_broken'), worn, 10, place(14, 50, .8, 1.6), false), blocks = instances(new THREE.BoxGeometry(1, .7, .8), worn, 40, o => { around(o, 9, 34); settle(o, world, 0); o.scale.setScalar(randFloat(.4, 1)); o.rotation.set(randFloat(-.4, .4), Math.random() * 7, randFloat(-.4, .4)); });
     [arches, broken, blocks].forEach(mesh => mesh.castShadow = mesh.receiveShadow = true);
     return new THREE.Group().add(arches, broken, blocks, cliffs(world, 10, 80, 140, [14, 28], [18, 46]), ...grove(world, 'broad', [...spread(12, 16, 26, .9, 1.4), ...spread(40, 28, 75, 1.2, 2.1)], 0x8c6c70, [0xd878a0, 0xe89c94, 0xb8689c, 0x8c8c4c]),
-      meadow(world, 5500, [0x8c8c54, 0x747c4c, 0xa8885c]), flowers(world, 420, [0xc878e8, 0xff90b8, 0xfff0d0]), falling(110, 0xffb0c8, .12), fireflies(50, 0xffc070), ...boulders(world, 12, 9.5, 28, [0x7c8c4c, 0x9c9c50]));
+      meadow(world, 5500, [0x8c8c54, 0x747c4c, 0xa8885c]), flowers(world, 420, [0xc878e8, 0xff90b8, 0xfff0d0]), falling(110, 0xffb0c8, .12), fireflies(50, 0xffc070), ...boulders(world, 12, 13, 28, [0x7c8c4c, 0x9c9c50]));
   },
   // The mirror lake. A real mirror would need a second render pass: the water is dark glass instead, with everything repeated upside down beneath it.
   world => {
@@ -190,12 +191,13 @@ export const SCENERY: ((world: World) => THREE.Object3D)[] = [
     // Avenues of gates leave the player in five directions, between the totems.
     const gates = [...Array(HITS_PER_LEVEL)].flatMap((_, k) => [0, 1, 2, 3].map((n): Spot => { const a = bearing(k + .5), r = 17 + n * 9; return [Math.sin(a) * r, -Math.cos(a) * r, 1.15 + n * .1]; }));
     const lamps = spread(26, 9, 34, .8, 1.1), floats = spread(60, 7, 60, .5, 1), hills = spread(18, 175, 235, 30, 56);
-    const hill = stone(world, { side: THREE.DoubleSide }, 12);
+    const range = mirrored(crag(.1, 8), stone(world, { side: THREE.DoubleSide }, 12), hills, i => i, () => randFloat(.7, 1.3)); range.children[0].castShadow = false;
+    paintMoon();
     const moon = sprite(moonTex, { depthWrite: false }), sunk = new THREE.Points(stars.geometry, stars.material), body = world.body!;
     moon.position.set(body.at[0], -body.at[1], body.at[2]); moon.scale.set(body.size, -body.size, 1); moon.material.side = THREE.DoubleSide; moon.renderOrder = -2; sunk.scale.y = -1;
     const drift = mirrored(new THREE.CylinderGeometry(.2, .24, .3, 6).translate(0, .16, 0), flame, floats);
     const group = new THREE.Group().add(water, mirrored(TORII, painted, gates, i => Math.atan2(gates[i][0], gates[i][1])), mirrored(LANTERN, new THREE.MeshStandardMaterial({ color: 0x8088a0, roughness: 1, side: THREE.DoubleSide }), lamps), mirrored(LIGHT, flame, lamps), drift,
-      mirrored(crag(.1, 8), hill, hills, i => i, () => randFloat(.7, 1.3)), moon, sunk, fireflies(80, 0xffc080));
+      range, moon, sunk, fireflies(80, 0xffc080));
     group.userData.animate = (t: number) => { swell.offset.set(t * .006, t * .004); drift.rotation.y = t * .004; }; return group;
   },
   // The sanctuary: a stone court among maples, pagodas against the burning sky.
@@ -209,6 +211,6 @@ export const SCENERY: ((world: World) => THREE.Object3D)[] = [
     const gates = [...Array(HITS_PER_LEVEL)].map((_, k): Spot => { const a = bearing(k + .5); return [Math.sin(a) * 15, -Math.cos(a) * 15, 1.2]; }), lamps = [...Array(10)].map((_, i): Spot => { const a = i * Math.PI / 5 + .1; return [Math.sin(a) * 9.4, Math.cos(a) * 9.4, .9]; });
     const torii = instances(TORII, painted, gates.length, plant(world, gates), false), [posts, lights] = lanterns(world, lamps); torii.castShadow = posts.castShadow = true;
     return new THREE.Group().add(court, rim, torii, posts, lights, instances(model('pagoda'), painted, towers.length, raise, false), instances(model('pagoda_light'), flame, towers.length, raise, false),
-      cliffs(world, 12, 90, 150, [18, 36], [24, 60], .3), ...grove(world, 'broad', [...spread(18, 16, 26, .8, 1.3), ...spread(56, 26, 75, 1, 2)], 0x6c4c3c, [0xe0481c, 0xc8301c, 0xf08024, 0xb02420]), meadow(world, 2600, [0xa86c34, 0x8c5030], .6, 9), falling(200, 0xf0581c, .14), fireflies(40, 0xff9040), ...boulders(world, 9, 11, 30, [0xa8582c, 0x8c6c30]));
+      cliffs(world, 12, 90, 150, [18, 36], [24, 60], .3), ...grove(world, 'broad', [...spread(18, 16, 26, .8, 1.3), ...spread(56, 26, 75, 1, 2)], 0x6c4c3c, [0xe0481c, 0xc8301c, 0xf08024, 0xb02420]), meadow(world, 2600, [0xa86c34, 0x8c5030], .6, 9), falling(200, 0xf0581c, .14), fireflies(40, 0xff9040), ...boulders(world, 9, 13, 30, [0xa8582c, 0x8c6c30]));
   },
 ];
