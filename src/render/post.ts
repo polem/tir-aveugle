@@ -29,8 +29,8 @@ export const weaponPass = new RenderPass(viewScene, cam), grade = new ShaderPass
     #include <tonemapping_pars_fragment>
     void main() {
       vec2 off = vUv - .5; float edge = dot(off, off);
-      vec3 color = vec3(texture2D(tDiffuse, vUv - off * edge * .012).r, texture2D(tDiffuse, vUv).g, texture2D(tDiffuse, vUv + off * edge * .012).b);
-      color = sRGBTransferOETF(vec4(ACESFilmicToneMapping(color), 1.)).rgb * (1. - smoothstep(.12, .7, edge) * .55);
+      vec3 color = vec3(texture2D(tDiffuse, vUv - off * edge * .004).r, texture2D(tDiffuse, vUv).g, texture2D(tDiffuse, vUv + off * edge * .004).b);
+      color = sRGBTransferOETF(vec4(ACESFilmicToneMapping(color), 1.)).rgb * (1. - smoothstep(.12, .7, edge) * .42);
       color += (fract(sin(dot(vUv * 1e3 + fract(time * 7.), vec2(12.9898, 78.233))) * 43758.5453) - .5) * .035;
       gl_FragColor = vec4(color, 1.);
     }`,

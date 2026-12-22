@@ -11,10 +11,10 @@ import { cap, photosOf } from '../render/surfaces';
 import { SUN, sunLight } from '../render/lighting';
 import { plantTotems } from '../render/totems';
 import { VIEW_LIGHTS, spentMat, viewBounce, viewSun, weaponMetals } from './weapon';
-import { paintPlanet, planet, stars, sun } from '../render/celestial';
+import { moon, stars, sun } from '../render/celestial';
 import { backdrop, dress, ground, land, pad, pebbles, rockMat, skin, skyBounce } from '../render/land';
 import { paintClouds, paintSky } from '../render/sky';
-import { SCENERY, cracks, noGlow } from '../render/scenery';
+import { SCENERY } from '../render/scenery';
 import { WORLDS, type World } from '../config/worlds';
 import { sfx } from '../audio/bank';
 import { enableGyro } from '../input/gyro';
@@ -102,22 +102,19 @@ export function setWorld(next: World) {
   [sunLight, viewSun, sun.material].forEach(lit => lit.color.set(star.color)); sunLight.intensity = VIEW_LIGHTS[0][1] = star.intensity;
   [skyBounce, viewBounce].forEach(light => { light.groundColor.set(bounceColor); light.color.set(state.world.ambient); }); skyBounce.intensity = VIEW_LIGHTS[2][1] = bounceLevel;
   sun.position.copy(SUN).multiplyScalar(300); sun.scale.setScalar(star.size);
-  if (planet.visible = !!state.world.body) { planet.position.set(...state.world.body.at); planet.scale.setScalar(state.world.body.size); paintPlanet(state.world.body); }
+  if (moon.visible = !!state.world.body) { moon.position.set(...state.world.body.at); moon.scale.setScalar(state.world.body.size); }
   stars.geometry.setDrawRange(0, starCount); stars.material.size = starSize; stars.material.color.set(starColor);
   land.scale.y = state.world.relief; ground.material.roughness = state.world.roughness;
   pebbles.material.color.set(state.world.rock); rockMat.roughness = state.world.rockRoughness; pad.material.color.set(state.world.pad);
   [hullMat, spentMat, ...weaponMetals].forEach(metal => metal.envMap = state.world.envMap!);
   paintSky(state.world.sky); paintClouds(state.world.clouds); (scene.fog as THREE.FogExp2).color.set(state.world.fog[0]); (scene.fog as THREE.FogExp2).density = state.world.fog[1]; land.visible = state.world.land !== false;
-  const { color = 0, level = 0 } = state.world.glow ?? {};
-  ground.material.emissiveMap = state.world.glowMap ?? noGlow; ground.material.emissive.set(color); ground.material.emissiveIntensity = level;
   WORLDS.forEach(other => { if (other.scenery) other.scenery.visible = other === state.world; });
-  const [capColor, capAmount] = state.world.cap ?? [0, 0]; cap.color.value.set(capColor); cap.amount.value = capAmount;
+  const [capColor, capAmount, capHigh = 0] = state.world.cap ?? [0, 0]; cap.color.value.set(capColor); cap.amount.value = capAmount; cap.high.value = capHigh;
   dress(state.world); plantTotems();
 }
 function build(of: World) {
   skin(of);
   if (of.scenery) return;
-  if (of.glow) of.glowMap = cracks();
   backdrop.add(of.scenery = SCENERY[WORLDS.indexOf(of)](of)); of.scenery.visible = false;
 }
 // The next world is built and its shaders linked while this level is played, so that reaching it compiles nothing.

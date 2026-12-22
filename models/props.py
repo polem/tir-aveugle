@@ -66,10 +66,10 @@ def blaster():
               tube([game(-.012, -.03, .085), game(-.031, -.022, .055)], [.02, .0165], STEEL), tube([game(.034, -.026, .06), game(.036, -.022, .015)], [.0165, .0155], STEEL)], .006, STEEL, 3600),
         ring(game(.027, -.13, .142), .043, .008, STEEL, (.75, -.1, 0), 24, 8), box(game(.052, -.085, .1), (.014, .05, .04), STEEL, .006, (.5, .1, 0)),
     ]
-    fur = [fuse([*[tube([game(.004, -.05 - i * .027, -.004 + i * .008), game(-.022, -.049 - i * .027, .004 + i * .008), game(-.034, -.047 - i * .027, .026 + i * .008)], [.0125, .0118, .0095], STEEL, 10) for i in range(3)], tube([game(-.031, -.022, .055), game(-.038, -.014, .012)], [.0145, .012], STEEL), tube([game(.036, -.022, .015), game(.03, -.028, -.02), game(.012, -.034, -.032)], [.0135, .0125, .0105], STEEL)], .0032, STEEL, 2200, 2)]
+    fur = [fuse([*[tube([game(.004, -.05 - i * .027, -.004 + i * .008), game(-.02, -.049 - i * .027, .0 + i * .008), game(-.034, -.048 - i * .027, .016 + i * .008), game(-.034, -.047 - i * .027, .04 + i * .008)], [.0158, .0152, .0142, .0118], STEEL, 10) for i in range(3)], tube([game(-.031, -.022, .055), game(-.038, -.014, .012)], [.0145, .012], STEEL), tube([game(.036, -.022, .015), game(.03, -.028, -.02), game(.012, -.034, -.032)], [.0135, .0125, .0105], STEEL)], .0032, STEEL, 2200, 2)]
     arm = [game(.03, -.145, .16), game(.05, -.19, .27), game(.085, -.27, .5)]
     sleeve = [fuse([tube(arm, [.044, .056, .068], STEEL, 16), *[ring(Vector(arm[0]).lerp(Vector(arm[1]), t), .048 + t * .01, .008, STEEL, (.85 + .15 * math.sin(t * 9), -.2, 0), 24, 8) for t in (.0, .16, .3, .46)]], .009, STEEL, 1600)]
-    return [box_uv(crisp(join(steel, 'blaster_steel')), .5), box_uv(crisp(join(copper, 'blaster_copper')), .5), box_uv(crisp(join(dark, 'blaster_dark')), .5), join(light, 'blaster_light'), join(glove, 'hand_glove'), join(fur, 'hand_fur'), join(sleeve, 'hand_sleeve')]
+    return [box_uv(crisp(join(steel, 'blaster_steel')), .5), box_uv(crisp(join(copper, 'blaster_copper')), .5), box_uv(crisp(join(dark, 'blaster_dark')), .5), join(light, 'blaster_light'), *[box_uv(join(part, name), .12) for part, name in ((glove, 'hand_glove'), (fur, 'hand_fur'), (sleeve, 'hand_sleeve'))]]
 
 
 def drone():

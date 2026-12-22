@@ -6,7 +6,7 @@ import { coarse, lean, scene } from './renderer';
 import { groundGeo, noise, paintGround, terrain } from './terrain';
 import { tint, w } from './scratch';
 import { groundBounce, sunLight } from './lighting';
-import { planet, stars, sun } from './celestial';
+import { moon, stars, sun } from './celestial';
 import type { Part, World } from '../config/worlds';
 
 export function skin(world: World) {
@@ -19,7 +19,7 @@ export function skin(world: World) {
 // A world's own materials are dressed even while it waits off screen, so that its shaders can be linked ahead; the shared ground and rocks follow the world on screen.
 export function dress(of: World) {
   const { soil, stone, deck } = of.skin!, { material } = ground, { deckMat } = of;
-  for (const [rocks, color] of [...of === state.world ? [[rockMat, new THREE.Color(of.rock)] as const, [totemMat, new THREE.Color(of.rock).multiplyScalar(1.35)] as const] : [], ...of.stones ?? []]) {
+  for (const [rocks, color] of [...of === state.world ? [[rockMat, new THREE.Color(of.rock)] as const, [totemMat, new THREE.Color(of.rock).lerp(TIMBER, .7)] as const] : [], ...of.stones ?? []]) {
     rocks.map = stone.map; if (!lean) rocks.normalMap = stone.normalMap!; rocks.color.copy(color).multiply(stone.gain);
   }
   if (of === state.world) {
@@ -47,23 +47,25 @@ function strew<T extends THREE.InstancedMesh>(mesh: T, minSize: number, maxSize:
   for (let i = 0; i < mesh.count; i++) {
     const size = minSize + Math.random() ** 3 * (maxSize - minSize), a = Math.random() * 7, r = minRadius + Math.random() ** 2 * reach;
     rock.position.set(Math.sin(a) * r, 0, Math.cos(a) * r); rock.position.y = terrain(rock.position.x, rock.position.z) + size * .2;
-    rock.scale.setScalar(size); rock.rotation.set(0, Math.random() * 7, Math.random() - .5); rock.updateMatrix();
+    rock.scale.setScalar(size); rock.rotation.set(0, Math.random() * 7, (Math.random() - .5) * .5); rock.updateMatrix();
     mesh.setMatrixAt(i, rock.matrix); mesh.setColorAt(i, tint.setScalar(.55 + Math.random() * .5));
   }
   mesh.castShadow = mesh.receiveShadow = true; land.add(mesh); return mesh;
 }
-export const rockMat = triplanar(new THREE.MeshStandardMaterial(), 3), totemMat = triplanar(new THREE.MeshStandardMaterial({ roughness: .95 }), 1.6);
-const rockSets = [0, 9, 18].map(seed => {
+// Totems are old timber, whatever the stone around them.
+const TIMBER = new THREE.Color(0x9a7350);
+export const rockMat = triplanar(new THREE.MeshStandardMaterial(), 3), totemMat = triplanar(new THREE.MeshStandardMaterial({ roughness: .95 }), 1.6, .4);
+export const rockGeos = [0, 9, 18].map(seed => {
   const sphere = new THREE.IcosahedronGeometry(1, 3); sphere.deleteAttribute('uv'); sphere.deleteAttribute('normal');
   const geo = mergeVertices(sphere), pos = geo.attributes.position;
   for (let i = 0; i < pos.count; i++) {
     w.fromBufferAttribute(pos, i);
     w.multiplyScalar(1 + noise.noise(w.x * 1.2 + seed, w.y * 1.2, w.z * 1.2) * .55 + noise.noise(w.x * 4, w.y * 4 + seed, w.z * 4) * .14);
-    pos.setXYZ(i, w.x, w.y * .65, w.z);
+    pos.setXYZ(i, w.x, w.y, w.z);
   }
-  geo.computeVertexNormals();
-  return strew(new THREE.InstancedMesh(geo, rockMat, 14), .2, 1.3, 8, 40);
+  geo.computeVertexNormals(); return geo;
 });
+const rockSets = rockGeos.map(geo => strew(new THREE.InstancedMesh(geo, rockMat, 14), .2, 1.3, 8, 40));
 export const pebbles = strew(new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), new THREE.MeshStandardMaterial({ roughness: 1, flatShading: true }), 600), .02, .1, 1.5, 22);
 pebbles.castShadow = false;
 // The Quest and phones cannot afford the desktop shadow map and scatter density.
@@ -77,5 +79,5 @@ export function setQuality(light: boolean) {
 setQuality(coarse);
 export const skyBounce = groundBounce();
 // Everything the veil hides once the eyes are fully closed.
-export const backdrop = new THREE.Group().add(stars, sun, planet, land, pad);
+export const backdrop = new THREE.Group().add(stars, sun, moon, land, pad);
 scene.add(sunLight, skyBounce, backdrop);
