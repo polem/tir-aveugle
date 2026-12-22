@@ -1,4 +1,7 @@
+import { $ } from 'bun';
 import index from './index.html';
+
+await $`bun run faust`;
 
 // Bun bundles the page on the fly; the textures the game fetches by URL come from public/, as in the build.
 Bun.serve({

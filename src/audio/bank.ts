@@ -4,12 +4,16 @@ import type { Build } from './dsp';
 import { AMBIENCE_LOOP, SOUNDS, reward, seamless, suitAmbience } from './sounds';
 import { $, randFloat } from '../util';
 import { ac, out, spatial } from './engine';
+import { type Settings, renderHit } from './faust';
 
 const RATE = 48000;
 async function render(seconds: number, channels: number, build: Build) {
   const ctx = new OfflineAudioContext(channels, Math.ceil(seconds * RATE), RATE);
   build(ctx, ctx.destination);
-  const b = await ctx.startRendering();
+  return normalised(await ctx.startRendering());
+}
+function normalised(b: AudioBuffer) {
+  const channels = b.numberOfChannels;
   let peak = 0;
   for (let c = 0; c < channels; c++) for (const x of b.getChannelData(c)) peak = Math.max(peak, Math.abs(x));
   for (let c = 0; c < channels; c++) { const d = b.getChannelData(c); for (let i = 0; i < d.length; i++) d[i] *= .9 / peak; }
@@ -17,7 +21,7 @@ async function render(seconds: number, channels: number, build: Build) {
 }
 const variants = (n: number, seconds: number, channels: number, build: Build) => Promise.all([...Array(n)].map(() => render(seconds, channels, build)));
 
-const SINGLES = { kick: .9, hat: .2, ride: .8, crash: 2, openHat: .3, clap: .3, stab: .5, clang: .6, tick: .1, dubKick: .7, shaker: .15, dubChord: .9,
+const SINGLES = { hat: .2, ride: .8, crash: 2, openHat: .3, clap: .3, stab: .5, clang: .6, tick: .1, dubKick: .7, shaker: .15, dubChord: .9,
   boom: 1.2, iron: .5, crushHat: .1, bell: 1.6, blip: .2, snare: .3, m1Piano: 2, braam: 3.2, ping: .35 };
 export type Single = keyof typeof SINGLES;
 type Variants = 'shot' | 'hitImpact' | 'ground' | 'deflect' | 'denied' | 'levelUp' | 'win' | 'reward';
@@ -37,6 +41,8 @@ export const bankReady = (async () => {
   bank.ambience = seamless(await ambience, AMBIENCE_LOOP, 2);
   document.body.classList.add('ready'); $('pick').textContent = 'Choisis ton épreuve';
 })();
+
+export const faustKick = async (settings: Settings) => normalised(await renderHit('kick', settings, .9, RATE));
 
 interface PlayOptions { position?: Vector3; gain?: number; wet?: number; delay?: number; rate?: number }
 function play(buffers: AudioBuffer[], { position, gain = 1, wet = .2, delay = 0, rate = 1 }: PlayOptions) {

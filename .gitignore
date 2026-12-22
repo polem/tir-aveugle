@@ -4,3 +4,4 @@ __pycache__
 *.blend1
 models/archive
 .DS_Store
+public/faust

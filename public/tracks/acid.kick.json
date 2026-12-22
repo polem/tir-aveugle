@@ -1,0 +1,12 @@
+{
+  "pitch_start": 125,
+  "pitch_end": 55,
+  "pitch_drop": 0.11,
+  "body_decay": 0.6,
+  "sub_level": 0.55,
+  "sub_decay": 0.7,
+  "knock_level": 0.35,
+  "click_level": 0.16,
+  "drive": 2.2,
+  "tone": 2400
+}

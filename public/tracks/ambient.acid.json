@@ -1,0 +1,11 @@
+{
+  "wave": 1,
+  "cutoff": 420,
+  "resonance": 2.8,
+  "filter_depth": 500,
+  "filter_decay": 0.14,
+  "release": 0.3,
+  "drive": 1,
+  "metal": 0.45,
+  "metal_pitch": 523
+}

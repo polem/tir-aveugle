@@ -2,15 +2,6 @@ import { type Build, ROOT, comb, crackle, crush, filter, hiss, hz, metal, noiseB
 import { randFloat } from '../util';
 
 export const SOUNDS = {
-  // Deep house kick in the Kerri Chandler manner: round and boomy, a soft warm knock, a long saturated sub tail on A1,
-  // and a small noise click kept so HRTF can still localise it.
-  kick(ctx, o) {
-    const warm = shaper(ctx, filter(ctx, o, { f: 2400 }), 2.2);
-    osc(ctx, warm, { f: 125, to: 55, glide: .11, peak: 1, attack: .003, decay: .6 });
-    osc(ctx, warm, { f: 55, peak: .55, attack: .008, decay: .7 });
-    osc(ctx, warm, { f: 210, to: 120, glide: .02, peak: .35, attack: .002, decay: .045 });
-    hiss(ctx, o, { type: 'highpass', f: 3200, peak: .16, decay: .006 });
-  },
   // 909-style snare: a tuned body under a bright noise burst.
   snare(ctx, o) {
     const d = shaper(ctx, o, 1.8);
