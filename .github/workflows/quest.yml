@@ -1,0 +1,50 @@
+name: Build the Quest APK
+
+# The app only opens the site, so a change to the game does not need a new one.
+on:
+  push:
+    paths: [quest/**, public/icon-*.png, public/manifest.webmanifest, .github/workflows/quest.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    env:
+      KEYSTORE: ${{ secrets.QUEST_KEYSTORE }}
+      KEYSTORE_PASSWORD: ${{ secrets.QUEST_KEYSTORE_PASSWORD || 'throwaway' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - run: bun install --frozen-lockfile && node generate.mjs
+        working-directory: quest
+      - run: ./gradlew assembleRelease
+        working-directory: quest/build
+      # The site vouches for one certificate. Without the secret the APK is signed with a throwaway key: it installs but the headset refuses to open the site in VR.
+      - name: Sign
+        working-directory: quest
+        run: |
+          if [ -n "$KEYSTORE" ]; then echo "$KEYSTORE" | base64 -d > release.p12
+          else
+            echo "::warning::QUEST_KEYSTORE is not set, signing with a throwaway key"
+            keytool -genkeypair -keystore release.p12 -storetype PKCS12 -alias android -keyalg RSA -keysize 2048 -validity 1 -storepass "$KEYSTORE_PASSWORD" -dname CN=throwaway
+          fi
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$tools/zipalign" -f 4 build/app/build/outputs/apk/release/app-release-unsigned.apk aligned.apk
+          "$tools/apksigner" sign --ks release.p12 --ks-key-alias android --ks-pass env:KEYSTORE_PASSWORD --out onpa-blaster-quest.apk aligned.apk
+          "$tools/apksigner" verify --verbose --print-certs onpa-blaster-quest.apk
+          "$tools/aapt2" dump badging onpa-blaster-quest.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: onpa-blaster-quest-apk
+          path: quest/onpa-blaster-quest.apk
+          if-no-files-found: error
