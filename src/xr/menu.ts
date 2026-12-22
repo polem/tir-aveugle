@@ -8,6 +8,7 @@ import { LEVELS } from '../config/levels';
 import { DIFFICULTIES, type DifficultyKey, bestOf, rankOf } from '../config/difficulty';
 import { firstLevel, hintOf, results, resume, setDifficulty, startGame, toMenu } from '../game/game';
 import { AMBER, BONE, BRUSH, clock, tirs } from '../util';
+import { bank } from '../audio/bank';
 import { requestRecenter } from './recenter';
 import { pulse } from './haptics';
 
@@ -30,7 +31,8 @@ const row = (y: number, items: Omit<Button, 'x' | 'y' | 'w' | 'h'>[]): Button[] 
 };
 const recenterButton = { label: 'Recentrer', run: requestRecenter }, menuButton = { label: 'Menu', run: toMenu };
 const PAGES: Record<Page, () => Button[]> = {
-  menu: () => [
+  // The app opens straight on this board, before the sounds are rendered: no level starts without them.
+  menu: () => !bank.ambience ? [] : [
     ...row(112, (Object.keys(DIFFICULTIES) as DifficultyKey[]).map(key => ({ label: DIFFICULTIES[key].name, hint: DIFFICULTIES[key].hint, on: key === state.difficulty, run: () => setDifficulty(key) }))),
     ...LEVELS.map((level, i) => {
       const best = bestOf(i);
@@ -48,7 +50,7 @@ let shown: Page | undefined, drawn = '', buttons: Button[] = [];
 function draw(open: Page, hovered: Button[]) {
   plate(ctx);
   text(ctx, open === 'menu' ? 'Onpa Blaster' : open === 'pause' ? 'Pause' : 'Initiation terminée', W / 2, 80, 64, AMBER, 400, BRUSH);
-  if (open === 'menu') text(ctx, hovered.find(b => b.hint)?.hint ?? CONTROLS, W / 2, 648, 26);
+  if (open === 'menu') text(ctx, bank.ambience ? hovered.find(b => b.hint)?.hint ?? CONTROLS : 'Préparation des sons…', W / 2, 648, 26);
   if (open === 'pause') { text(ctx, LEVELS[state.level].name, W / 2, 150, 36); text(ctx, hintOf(state.level), W / 2, 196, 26); text(ctx, CONTROLS, W / 2, 660, 26); }
   if (open === 'end') {
     results.forEach((r, i) => {
@@ -94,7 +96,7 @@ export function updateMenu(hands: THREE.Object3D[]) {
   }
   if (!open) return;
   // Rebuilt only when what it shows has changed: uploading the texture every frame would cost the headset frames.
-  const fresh = `${open}${state.difficulty}`;
+  const fresh = `${open}${state.difficulty}${!!bank.ambience}`;
   if (!drawn.startsWith(fresh)) buttons = PAGES[open]();
   const hovered = hands.flatMap(hand => {
     const { reach, button } = aim(hand); hand.userData.ray.scale.z = reach;

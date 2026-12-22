@@ -33,6 +33,8 @@ export let eyesKey = false;
 export const hands = [0, 1].map(i => {
   const c = renderer.xr.getController(i); scene.add(c);
   c.userData.weapon = makeWeapon(); c.userData.weapon.group.scale.setScalar(.6); c.add(c.userData.weapon.group, c.userData.ray = makeRay());
+  // Launched from the app's icon, the page may not be allowed any sound until a first trigger press.
+  c.addEventListener('select', () => { if (!state.paused) ac?.resume(); });
   c.addEventListener('connected', e => c.userData.source = e.data);
   c.addEventListener('selectstart', () => { if (menuOpen()) press(c); else shoot(c); });
   c.addEventListener('squeezestart', () => c.userData.squeeze = true);

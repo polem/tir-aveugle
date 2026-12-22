@@ -64,4 +64,5 @@ renderer.xr.addEventListener('sessionend', () => { setQuality(coarse); cam.posit
 $('dots').innerHTML = '<i></i>'.repeat(HITS_PER_LEVEL);
 buildCubes(LEVELS[0].layout); setWorld(WORLDS[0]);
 toMenu();
-if (!introSeen()) loadIntro();
+// The Quest app opens this address: tapping its icon counts as the gesture that VR asks for, as long as nothing is awaited first.
+if (new URLSearchParams(location.search).has('quest')) enterVr(); else if (!introSeen()) loadIntro();
