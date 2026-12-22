@@ -21,7 +21,8 @@ export function setPannerPosition(p: PannerNode, v: Vector3) { p.positionX.value
 export function initAudio() {
   // iOS: play through the silent switch, like a media app.
   if (navigator.audioSession) navigator.audioSession.type = 'playback';
-  ac = new AudioContext();
+  // The reverbs compute in bursts: a slow processor needs a deeper buffer than the default to ride them out without crackling.
+  ac = new AudioContext({ latencyHint: lean ? .03 : 'interactive' });
   master = new DynamicsCompressorNode(ac, { threshold: -14, knee: 8, ratio: 4, attack: .003, release: .2 });
   master.connect(ac.destination);
 
