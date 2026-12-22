@@ -4,15 +4,16 @@ import { film, pace, weaponPass } from './render/post';
 import { state } from './state';
 import { debris, hotMat, popup, ringScale, shield, shieldMat, shock } from './game/effects';
 import { clamp, smooth } from './util';
+import { lightTotems } from './render/totems';
 import { backdrop } from './render/land';
 import { eyesButton, eyesKey, hands, ping, showEnergy, weapons } from './input/controls';
 import { settings } from './config/difficulty';
-import { LEVELS } from './config/levels';
+import { HITS_PER_LEVEL, LEVELS } from './config/levels';
 import { carousel, cubes, targetPosition, underglow } from './render/drones';
 import { decoy, levelStart, switchLevel, tick } from './game/game';
 import { banner, clockFace, ear, guide, panel, veil } from './render/overlays';
 import { forward, head, lastLook, matrix, q, tint, toTarget, up, w } from './render/scratch';
-import { type Bit, VIEW_LIGHTS, animateWeapon, casings, darkMat, flashLight, gunMat, holder, scorches, slugs, tumble, view, viewFlash, viewScene } from './game/weapon';
+import { type Bit, VIEW_LIGHTS, animateWeapon, casings, copperMat, darkMat, flashLight, gunMat, holder, scorches, slugs, tumble, view, viewFlash, viewScene } from './game/weapon';
 import { time } from './render/scenery';
 import { SLUG_SPEED, particles, sparkAt, sparkTint, sparks } from './render/particles';
 import { ac, aimFilter, ambience, beaconBus, occlusion, setPannerPosition, sources } from './audio/engine';
@@ -70,17 +71,19 @@ renderer.setAnimationLoop(ms => {
   cubes.forEach((c, i) => {
     const u = c.userData, back = smooth(u.gone += dt, 1.6, 2);
     u.jolt += dt; c.position.copy(u.home).addScaledVector(u.push, .06 * Math.exp(-u.jolt * 8) * Math.cos(u.jolt * 25)).y += .012 * Math.sin(t * .5 + i * 1.9);
-    c.rotation.set(0, i * 2.4 + t * .15, 0);
-    (c.children[0] as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>).material.color.setRGB(1.55 - back, 1.8 - back, 2 - back).multiplyScalar(u.jolt < .35 && Math.sin(u.jolt * 90) > 0 ? .25 : 1);
+    c.lookAt(0, 1.6, 0);
+    (c.children[0] as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>).material.color.setRGB(2.2 - back * .8, 1.3 - back * 1.2, 1.1 - back * 1.05).multiplyScalar(u.jolt < .35 && Math.sin(u.jolt * 90) > 0 ? .25 : 1);
     c.visible = back > 0; c.scale.setScalar(back * (1 + .25 * Math.sin(back * Math.PI)));
     c.getWorldPosition(w); underglow.setMatrixAt(i, matrix.makeScale(1.1 + w.y * .3, 1, 1.1 + w.y * .3).setPosition(w.x, 0, w.z));
-    underglow.setColorAt(i, tint.setRGB(.55, .8, 1).multiplyScalar(.22 * back / (1 + w.y)));
+    underglow.setColorAt(i, tint.setRGB(1, .28, .14).multiplyScalar(.22 * back / (1 + w.y)));
   });
+  lightTotems(dt);
   underglow.count = cubes.length; underglow.instanceMatrix.needsUpdate = underglow.instanceColor!.needsUpdate = true;
   panel.visible = renderer.xr.isPresenting; clockFace.visible = panel.visible && !state.finished;
   const dim = 1 - state.veilAmount;
-  state.flashAge += dt; flashLight.intensity = 25 * Math.max(1 - state.flashAge / .08, 0); viewFlash.intensity = flashLight.intensity * .1;
-  VIEW_LIGHTS.forEach(([light, intensity]) => light.intensity = intensity * dim); gunMat.envMapIntensity = darkMat.envMapIntensity = dim;
+  state.flashAge += dt; flashLight.intensity = 25 * Math.max(1 - state.flashAge / .08, 0);
+  viewFlash.intensity = flashLight.intensity * .1;
+  VIEW_LIGHTS.forEach(([light, intensity]) => light.intensity = intensity * dim); gunMat.envMapIntensity = darkMat.envMapIntensity = copperMat.envMapIntensity = dim;
   state.lagYaw = (state.lagYaw + cam.rotation.y - state.lastYaw) * Math.exp(-dt * 9); state.lagPitch = (state.lagPitch + cam.rotation.x - state.lastPitch) * Math.exp(-dt * 9);
   state.lastYaw = cam.rotation.y; state.lastPitch = cam.rotation.x;
   holder.position.copy(head); holder.quaternion.copy(q);
@@ -106,7 +109,7 @@ renderer.setAnimationLoop(ms => {
   scorches.forEach(mark => { mark.material.opacity = Math.max(mark.material.opacity - dt / 8, 0); mark.visible = mark.material.opacity > 0; });
   const spin = state.finished ? .05 : LEVELS[state.level].spin;
   if (spin) carousel.rotation.y += dt * spin;
-  if (!state.finished) { const s = Math.floor((performance.now() - levelStart) / 1000); if (s !== state.seconds) { state.seconds = s; tick(); } }
+  if (!state.finished && state.hits < HITS_PER_LEVEL) { const s = Math.floor((performance.now() - levelStart) / 1000); if (s !== state.seconds) { state.seconds = s; tick(); } }
   if (ac) {
     // Closing the eyes pulls the beat out of the mix: it leaves the middle of the head and glides to the target.
     // On reopening it glides back rather than jumping: a sudden HRTF position change clicks.
@@ -124,7 +127,7 @@ renderer.setAnimationLoop(ms => {
     glide(occlusion.frequency, hidden ? 650 : 20000, .12);
     glide(ambience.gain, closed ? .03 : state.musicOn ? .05 : .12, .3);
     if (state.music) {
-      glide(state.music.gain.gain, state.studio ? .6 * studioMaster() : state.musicOn ? closed ? settings().music : .6 : 0, .15);
+      glide(state.music.gain.gain, state.studio ? .6 * studioMaster() : state.musicOn && !state.intro ? closed ? settings().music : .6 : 0, .15);
       glide(state.music.eyes.frequency, closed ? 280 : 11500, closed ? .15 : .45);
       // Turning fast tightens the music around the beat; stillness and long listening open space; a miss strains it with metal.
       const turn = q.angleTo(lastLook) / Math.max(dt, 1e-3); lastLook.copy(q);
@@ -135,7 +138,7 @@ renderer.setAnimationLoop(ms => {
       glide(state.music.calm.gain, (1 - .6 * mood.agitation) * (1 - .35 * mood.depth), .3);
       glide(state.music.hallLevel.gain, .5 + .4 * mood.depth + .2 * mood.night, .5);
       glide(state.music.strain.gain, .6 * mood.tension, .2);
-      glide(state.music.kick.gain, state.studio ? .7 * studioMaster() : state.musicOn && !closed ? .7 : 0, .1);
+      glide(state.music.kick.gain, state.studio ? .7 * studioMaster() : state.musicOn && !closed && !state.intro ? .7 : 0, .1);
     }
     const l = ac.listener;
     if (l.positionX) {
@@ -144,6 +147,8 @@ renderer.setAnimationLoop(ms => {
       [l.upX.value, l.upY.value, l.upZ.value] = up.toArray();
     } else { l.setPosition(...head.toArray()); l.setOrientation(...forward.toArray(), ...up.toArray()); }
   }
+  // The intro covers the whole screen.
+  if (state.intro) return;
   // Behind the closed veil the unlit weapon would cut a black hole in the grid.
   const armed = !state.finished && state.veilAmount < 1;
   if (film && !renderer.xr.isPresenting) { weaponPass.enabled = armed; film.render(); return; }

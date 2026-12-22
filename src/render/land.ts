@@ -6,7 +6,7 @@ import { coarse, lean, scene } from './renderer';
 import { groundGeo, noise, paintGround, terrain } from './terrain';
 import { tint, w } from './scratch';
 import { groundBounce, sunLight } from './lighting';
-import { planet, stars, sun, twin } from './celestial';
+import { planet, stars, sun } from './celestial';
 import type { Part, World } from '../config/worlds';
 
 export function skin(world: World) {
@@ -19,7 +19,7 @@ export function skin(world: World) {
 // A world's own materials are dressed even while it waits off screen, so that its shaders can be linked ahead; the shared ground and rocks follow the world on screen.
 export function dress(of: World) {
   const { soil, stone, deck } = of.skin!, { material } = ground, { deckMat } = of;
-  for (const [rocks, color] of [...of === state.world ? [[rockMat, new THREE.Color(of.rock)] as const] : [], ...of.stones ?? []]) {
+  for (const [rocks, color] of [...of === state.world ? [[rockMat, new THREE.Color(of.rock)] as const, [totemMat, new THREE.Color(of.rock).multiplyScalar(1.35)] as const] : [], ...of.stones ?? []]) {
     rocks.map = stone.map; if (!lean) rocks.normalMap = stone.normalMap!; rocks.color.copy(color).multiply(stone.gain);
   }
   if (of === state.world) {
@@ -27,7 +27,7 @@ export function dress(of: World) {
     [soil.map, soil.normalMap, soil.arm].forEach(map => map?.repeat.setScalar(300 / (state.world.soil?.[1] ?? 3)));
     paintGround();
   }
-  if (deckMat) { deckMat.map = deck.map; deckMat.normalMap = deck.normalMap!; deckMat.roughnessMap = deckMat.metalnessMap = deckMat.aoMap = deck.arm; deckMat.color.set(0x2c2e33).multiplyScalar((deck.gain.r + deck.gain.g + deck.gain.b) / 3); }
+  if (deckMat) { deckMat.map = deck.map; deckMat.normalMap = deck.normalMap!; deckMat.roughnessMap = deckMat.metalnessMap = deckMat.aoMap = deck.arm; deckMat.color.set(of.rock).multiplyScalar((deck.gain.r + deck.gain.g + deck.gain.b) / 3); }
 }
 
 export const ground = new THREE.Mesh(groundGeo, new THREE.MeshStandardMaterial({ vertexColors: true, map: grain, roughness: 1, ...lean ? {} : { normalMap: regolith, roughnessMap: white, aoMap: white } }));
@@ -52,7 +52,8 @@ function strew<T extends THREE.InstancedMesh>(mesh: T, minSize: number, maxSize:
   }
   mesh.castShadow = mesh.receiveShadow = true; land.add(mesh); return mesh;
 }
-export const rockMat = triplanar(new THREE.MeshStandardMaterial(), 3);
+export const rockMat = triplanar(new THREE.MeshStandardMaterial(), 3), totemMat = triplanar(new THREE.MeshStandardMaterial({ roughness: .95 }), 1.6);
+export let rockGeo: THREE.BufferGeometry;
 const rockSets = [0, 9, 18].map(seed => {
   const sphere = new THREE.IcosahedronGeometry(1, 3); sphere.deleteAttribute('uv'); sphere.deleteAttribute('normal');
   const geo = mergeVertices(sphere), pos = geo.attributes.position;
@@ -61,7 +62,7 @@ const rockSets = [0, 9, 18].map(seed => {
     w.multiplyScalar(1 + noise.noise(w.x * 1.2 + seed, w.y * 1.2, w.z * 1.2) * .55 + noise.noise(w.x * 4, w.y * 4 + seed, w.z * 4) * .14);
     pos.setXYZ(i, w.x, w.y * .65, w.z);
   }
-  geo.computeVertexNormals();
+  geo.computeVertexNormals(); rockGeo ??= geo;
   return strew(new THREE.InstancedMesh(geo, rockMat, 14), .2, 1.3, 8, 40);
 });
 export const pebbles = strew(new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), new THREE.MeshStandardMaterial({ roughness: 1, flatShading: true }), 600), .02, .1, 1.5, 22);
@@ -77,5 +78,5 @@ export function setQuality(light: boolean) {
 setQuality(coarse);
 export const skyBounce = groundBounce();
 // Everything the veil hides once the eyes are fully closed.
-export const backdrop = new THREE.Group().add(stars, sun, twin, planet, land, pad);
+export const backdrop = new THREE.Group().add(stars, sun, planet, land, pad);
 scene.add(sunLight, skyBounce, backdrop);

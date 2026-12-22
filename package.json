@@ -2,6 +2,7 @@
   "name": "tir-aveugle",
   "private": true,
   "type": "module",
+  "packageManager": "bun@1.5.0",
   "scripts": {
     "dev": "bun --hot dev.ts",
     "build": "tsc --noEmit && bun build ./index.html --outdir dist --minify && cp -R public/. dist/"

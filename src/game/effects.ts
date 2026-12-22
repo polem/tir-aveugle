@@ -16,7 +16,7 @@ function makeDebris(geo: THREE.BufferGeometry, mat: THREE.Material, count: numbe
   set.userData.bits = [...Array(count)].map(() => makeBit(radius));
   scene.add(set); return set;
 }
-export const hotMat = new THREE.MeshStandardMaterial({ color: 0x2a1404, emissive: 0xffb547 }), shardGeo = new THREE.TetrahedronGeometry(.07);
+export const hotMat = new THREE.MeshStandardMaterial({ color: 0x2a1404, emissive: 0xff8a26 }), shardGeo = new THREE.TetrahedronGeometry(.07);
 export const plates = makeDebris(plateGeo, hullMat, 8, .17), debris = [plates, makeDebris(shardGeo, hullMat, 14, .04), makeDebris(shardGeo, hotMat, 8, .04)];
 export const shock = sprite(canvasTexture(128, 128, ctx => {
   ctx.strokeStyle = ctx.shadowColor = '#ffc680'; ctx.shadowBlur = 8; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(64, 64, 52, 0, 7); ctx.stroke();
@@ -28,7 +28,7 @@ popup.renderOrder = 25; popup.scale.set(1, .5, 1); popup.visible = false; scene.
 export let ringScale = 1;
 export function explode(center: THREE.Vector3, orientation: THREE.Quaternion, points = 0, streak = 0) {
   state.blastAge = state.flashAge = 0; flashLight.position.copy(center); shock.position.copy(center); state.hitStop = .06;
-  shock.material.color.set(streak ? 0xffb547 : 0xffffff); ringScale = streak ? 1.6 : 1;
+  shock.material.color.set(streak ? 0xff9f38 : 0xffffff); ringScale = streak ? 1.6 : 1;
   const ctx = popupTex.image.getContext('2d'); ctx.clearRect(0, 0, 256, 128); ctx.textAlign = 'center';
   text(ctx, '+' + points, 128, 62, 54, BONE, 800); if (streak) text(ctx, '×' + (1 + .5 * streak), 128, 112, 36, AMBER, 800);
   popupTex.needsUpdate = true; popup.position.copy(center); state.popupAge = 0;
@@ -55,7 +55,7 @@ export const shieldMat = new THREE.ShaderMaterial({
     void main() {
       float angle = acos(clamp(dot(vDir, impact), -1., 1.)), ripple = exp(-pow((angle - age * 9.) * 5., 2.));
       float strength = (texture2D(hex, vUv * vec2(10., 5.)).r * .6 + .1 + ripple) * exp(-age * 5.) * (1. + 2. * exp(-angle * 3.));
-      gl_FragColor = vec4(mix(vec3(.35, .85, 1.), vec3(1.), ripple) * strength, 1.);
+      gl_FragColor = vec4(mix(vec3(1., .5, .16), vec3(1.), ripple) * strength, 1.);
     }`,
 });
 shieldMat.uniforms.hex.value.wrapS = shieldMat.uniforms.hex.value.wrapT = THREE.RepeatWrapping;
@@ -65,7 +65,7 @@ export function deflect(cube: THREE.Object3D, point: THREE.Vector3, incoming: TH
   const bounce = incoming.clone().reflect(w.randomDirection().multiplyScalar(.6).sub(incoming).normalize());
   cube.add(shield); shieldMat.uniforms.impact.value.copy(cube.worldToLocal(w.copy(point))).normalize(); shieldMat.uniforms.age.value = 0;
   cube.userData.jolt = 0; cube.userData.push.copy(incoming).applyAxisAngle(THREE.Object3D.DEFAULT_UP, -carousel.rotation.y);
-  emit(point, { color: 0xbff4ff, size: .6, life: .1, additive: true });
-  for (let i = 0; i < 10; i++) emit(point, { color: i % 2 ? 0xbff4ff : 0xffe2b0, size: .05, life: .5, gravity: GRAVITY, additive: true, spread: 2.5, push: bounce.clone().multiplyScalar(2) });
+  emit(point, { color: 0xffd9a0, size: .6, life: .1, additive: true });
+  for (let i = 0; i < 10; i++) emit(point, { color: i % 2 ? 0xffa040 : 0xffe2b0, size: .05, life: .5, gravity: GRAVITY, additive: true, spread: 2.5, push: bounce.clone().multiplyScalar(2) });
   launch(point, point.clone().addScaledVector(bounce, randFloat(5, 9))); sfx.deflect(point);
 }

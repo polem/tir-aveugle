@@ -50,23 +50,28 @@ export const photosOf = (world: World | undefined) => Object.values(world?.skin 
 
 // World-space triplanar mapping for meshes without usable UVs: rocks, crags and vaults share one texel density whatever their scale.
 // The tile size is a uniform, so materials that differ only by it share one program.
+export const cap = { color: { value: new THREE.Color() }, amount: { value: 0 } };
 export function triplanar<M extends THREE.Material>(material: M, size: number) {
   material.onBeforeCompile = shader => {
-    shader.uniforms.triSize = { value: size };
+    Object.assign(shader.uniforms, { triSize: { value: size }, capColor: cap.color, capAmount: cap.amount });
     shader.vertexShader = 'uniform float triSize;\nvarying vec3 vTri;\n' + shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
       vec4 triPos = vec4(transformed, 1.);
       #ifdef USE_INSTANCING
         triPos = instanceMatrix * triPos;
       #endif
       vTri = (modelMatrix * triPos).xyz / triSize;`);
-    shader.fragmentShader = 'varying vec3 vTri;\n' + shader.fragmentShader.replace('#include <map_fragment>', `
+    shader.fragmentShader = 'uniform vec3 capColor; uniform float capAmount; varying vec3 vTri;\n' + shader.fragmentShader.replace('#include <map_fragment>', `
       #ifdef FLAT_SHADED
         vec3 triW = cross(dFdx(vTri), dFdy(vTri));
       #else
         vec3 triW = inverseTransformDirection(vNormal, viewMatrix);
       #endif
+      float triUp = normalize(triW).y;
       triW = pow(abs(normalize(triW)), vec3(4.)); triW /= triW.x + triW.y + triW.z;
-      diffuseColor.rgb *= texture2D(map, vTri.zy).rgb * triW.x + texture2D(map, vTri.xz).rgb * triW.y + texture2D(map, vTri.xy).rgb * triW.z;`).replace('#include <normal_fragment_maps>', `
+      diffuseColor.rgb *= texture2D(map, vTri.zy).rgb * triW.x + texture2D(map, vTri.xz).rgb * triW.y + texture2D(map, vTri.xy).rgb * triW.z;
+      // Moss, snow or leaves lie on what faces up, along an edge broken by the stone's own relief.
+      float grit = dot(texture2D(map, vTri.xz * .5).rgb, vec3(.33));
+      diffuseColor.rgb = mix(diffuseColor.rgb, capColor * (.6 + grit), min(capAmount * 1.2, 1.) * smoothstep(.65 - .5 * capAmount, 1. - .5 * capAmount, triUp + (grit - .4) * .8));`).replace('#include <normal_fragment_maps>', `
       #ifdef USE_NORMALMAP
         vec3 triN = inverseTransformDirection(normal, viewMatrix);
         vec3 triX = texture2D(normalMap, vTri.zy).xyz * 2. - 1., triY = texture2D(normalMap, vTri.xz).xyz * 2. - 1., triZ = texture2D(normalMap, vTri.xy).xyz * 2. - 1.;

@@ -35,7 +35,7 @@ export const bankReady = (async () => {
   [bank.shot, bank.hitImpact, bank.ground, bank.deflect, bank.denied, bank.levelUp, bank.win, bank.reward] = await sets;
   await Promise.all(singles);
   bank.ambience = seamless(await ambience, AMBIENCE_LOOP, 2);
-  document.body.classList.add('ready'); $('pick').textContent = 'Choisissez un niveau';
+  document.body.classList.add('ready'); $('pick').textContent = 'Choisis ton épreuve';
 })();
 
 interface PlayOptions { position?: Vector3; gain?: number; wet?: number; delay?: number; rate?: number }

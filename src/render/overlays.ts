@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { scene } from './renderer';
 import { canvasTexture, sprite } from './textures';
 import { ANISOTROPY } from './surfaces';
-import { AMBER, BONE, FONT } from '../util';
+import { AMBER, BONE, BRUSH, FONT, SEAL } from '../util';
 import { state } from '../state';
 
 export const veil = new THREE.Mesh(new THREE.SphereGeometry(12, 16, 12),
@@ -53,12 +53,11 @@ export function plate(ctx: CanvasRenderingContext2D) {
   const { width, height } = ctx.canvas;
   ctx.clearRect(0, 0, width, height); ctx.beginPath();
   ([[28, 3], [width - 3, 3], [width - 3, height - 28], [width - 28, height - 3], [3, height - 3], [3, 28]] satisfies [number, number][]).forEach(c => ctx.lineTo(...c)); ctx.closePath();
-  ctx.fillStyle = 'rgba(6,6,8,.82)'; ctx.fill(); ctx.strokeStyle = 'rgba(79,224,255,.75)'; ctx.lineWidth = 3; ctx.stroke();
-  ctx.save(); ctx.clip(); ctx.fillStyle = 'rgba(79,224,255,.05)'; for (let y = 0; y < height; y += 6) ctx.fillRect(0, y, width, 2); ctx.restore();
-  ctx.textAlign = 'center';
+  ctx.fillStyle = 'rgba(6,6,8,.82)'; ctx.fill(); ctx.strokeStyle = AMBER; ctx.lineWidth = 3; ctx.stroke();
+  ctx.textAlign = 'center'; ctx.strokeStyle = ctx.fillStyle = SEAL; ctx.beginPath(); ctx.roundRect(width - 66, 20, 44, 44, 6); ctx.stroke(); ctx.font = `700 32px ${FONT}`; ctx.fillText('音', width - 44, 53);
 }
-export function text(ctx: CanvasRenderingContext2D, str: string, x: number, y: number, size: number, color = BONE, weight = 400) {
-  ctx.font = `${weight} ${size}px ${FONT}`; ctx.fillStyle = color; ctx.fillText(str, x, y, ctx.canvas.width - 60);
+export function text(ctx: CanvasRenderingContext2D, str: string, x: number, y: number, size: number, color = BONE, weight = 400, font = FONT) {
+  ctx.font = `${weight} ${size}px ${font}`; ctx.fillStyle = color; ctx.fillText(str, x, y, ctx.canvas.width - 60);
 }
 
 export const panelTex = canvasTexture(640, 400), panelCtx = panelTex.image.getContext('2d')!;
@@ -73,6 +72,6 @@ const bannerTex = canvasTexture(768, 256), bannerCtx = bannerTex.image.getContex
 export const banner = sprite(bannerTex, { depthTest: false });
 banner.renderOrder = 30; banner.scale.set(1.8, .6, 1); banner.visible = false; scene.add(banner);
 export function announce(over: string, title: string, sub: string) {
-  plate(bannerCtx); text(bannerCtx, over, 384, 62, 30); text(bannerCtx, title, 384, 150, 84, AMBER, 800); text(bannerCtx, sub, 384, 212, 30);
+  plate(bannerCtx); text(bannerCtx, over, 384, 62, 30); text(bannerCtx, title, 384, 150, 84, AMBER, 400, BRUSH); text(bannerCtx, sub, 384, 212, 30);
   bannerTex.needsUpdate = true; state.bannerTime = 3;
 }

@@ -40,6 +40,7 @@ export const state = {
   veilAmount: 0,
   focus: 0,
   stickHeld: false,
+  intro: false,
   studio: false,
   studioPaused: false,
   studioTaps: null as AnalyserNode[] | null,

@@ -4,13 +4,14 @@ import { buildCubes, cubes, hullMat } from '../render/drones';
 import { state } from '../state';
 import { HITS_PER_LEVEL, LEVELS } from '../config/levels';
 import { type Best, DIFFICULTIES, bestKey, bestOf, pill, rankOf, settings } from '../config/difficulty';
-import { $, AMBER, BONE, MISS, clock, tirs } from '../util';
+import { $, AMBER, BONE, BRUSH, MISS, clock, tirs } from '../util';
 import { cam, renderer, scene } from '../render/renderer';
 import { announce, clockCtx, clockTex, panelCtx, panelTex, plate, text } from '../render/overlays';
-import { photosOf } from '../render/surfaces';
+import { cap, photosOf } from '../render/surfaces';
 import { SUN, sunLight } from '../render/lighting';
-import { VIEW_LIGHTS, darkMat, gunMat, spentMat, viewBounce, viewSun } from './weapon';
-import { paintPlanet, planet, stars, sun, twin } from '../render/celestial';
+import { plantTotems } from '../render/totems';
+import { VIEW_LIGHTS, copperMat, darkMat, gunMat, spentMat, viewBounce, viewSun } from './weapon';
+import { paintPlanet, planet, stars, sun } from '../render/celestial';
 import { backdrop, dress, ground, land, pad, pebbles, rockMat, skin, skyBounce } from '../render/land';
 import { paintClouds, paintSky } from '../render/sky';
 import { GLOW, SCENERY, noGlow } from '../render/scenery';
@@ -39,7 +40,7 @@ export function refresh() {
   [...$('dots').children].forEach((d, i) => d.classList.toggle('on', i < state.hits)); $<HTMLButtonElement>('prev').disabled = !state.level; $<HTMLButtonElement>('next').disabled = state.level === LEVELS.length - 1;
   tick();
   if (!renderer.xr.isPresenting) return;
-  plate(panelCtx); text(panelCtx, no, 320, 66, 28); text(panelCtx, L.name, 320, 142, 72, AMBER, 700);
+  plate(panelCtx); text(panelCtx, no, 320, 66, 28); text(panelCtx, L.name, 320, 142, 72, AMBER, 400, BRUSH);
   for (let i = 0; i < HITS_PER_LEVEL; i++) {
     panelCtx.beginPath(); panelCtx.arc(320 + (i - (HITS_PER_LEVEL - 1) / 2) * 56, 204, 15, 0, 7);
     panelCtx.fillStyle = panelCtx.strokeStyle = AMBER; i < state.hits ? panelCtx.fill() : panelCtx.stroke();
@@ -60,11 +61,17 @@ export function toast(miss: boolean) {
   t.animate([{ opacity: 1 }, { opacity: 1, offset: .6 }, { opacity: 0 }], 900);
 }
 
+const VERDICTS: Record<string, string> = {
+  or: 'Tu n’écoutes plus le monde, Onpa. C’est lui qui te parle.',
+  argent: 'Ton oreille est juste. Il te reste à lui faire confiance.',
+  bronze: 'Tu as cherché avec les yeux. Recommence, et laisse-toi guider.',
+};
 function showResults() {
   const total = results.reduce((sum, r) => sum + r.score, 0);
   $('rows').innerHTML = results.map((r, i) => `<tr><th>${LEVELS[firstLevel + i].name}</th><td>${r.score} pts<br><small>${clock(r.time)} · ${tirs(r.shots)}</small></td><td>${pill(r.score)}</td><td>${r.record ? 'Record' : ''}</td></tr>`).join('')
     + `<tr class="total"><th>Total, ${settings().name}</th><td>${total} pts</td><td></td><td></td></tr>`;
-  plate(panelCtx); text(panelCtx, 'Parcours terminé', 320, 64, 44, AMBER, 700);
+  plate(panelCtx); text(panelCtx, 'Initiation terminée', 320, 64, 44, AMBER, 400, BRUSH);
+  $('verdict').textContent = VERDICTS[rankOf(total / results.length)[0]];
   results.forEach((r, i) => {
     const y = 112 + i * 32, color = r.record ? AMBER : BONE;
     panelCtx.textAlign = 'left'; text(panelCtx, LEVELS[firstLevel + i].name, 60, y, 24, color);
@@ -78,7 +85,7 @@ export function renderMenu() {
   $('difficulty').innerHTML = Object.entries(DIFFICULTIES).map(([key, d]) => `<button data-difficulty="${key}" aria-pressed="${key === state.difficulty}">${d.name}<small>${d.hint}</small></button>`).join('');
   $('levels').innerHTML = LEVELS.map((L, i) => {
     const best = bestOf(i);
-    return `<li><button data-level="${i}"><b>${i + 1}</b><span><strong>${L.name}</strong><small>${L.hint}</small></span><em>${best ? best.score + ' pts<br>' + pill(best.score) : 'À jouer'}</em></button></li>`;
+    return `<li><button data-level="${i}"><b class="seal" aria-label="Niveau ${i + 1}">${'一二三四五六七'[i]}</b><span><strong>${L.name}</strong><small>${L.hint}</small></span><em>${best ? best.score + ' pts<br>' + pill(best.score) : 'À jouer'}</em></button></li>`;
   }).join('');
 }
 
@@ -96,20 +103,17 @@ export function setWorld(next: World) {
   [sunLight, viewSun, sun.material].forEach(lit => lit.color.set(star.color)); sunLight.intensity = VIEW_LIGHTS[0][1] = star.intensity;
   [skyBounce, viewBounce].forEach(light => { light.groundColor.set(bounceColor); light.color.set(state.world.ambient); }); skyBounce.intensity = VIEW_LIGHTS[2][1] = bounceLevel;
   sun.position.copy(SUN).multiplyScalar(300); sun.scale.setScalar(star.size);
-  if (twin.visible = !!state.world.twin) {
-    twin.position.set(...state.world.twin.dir).setLength(300); twin.scale.set(...state.world.twin.size, 1);
-    twin.material.color.set(state.world.twin.color); twin.material.rotation = state.world.twin.rotation ?? 0;
-  }
   if (planet.visible = !!state.world.body) { planet.position.set(...state.world.body.at); planet.scale.setScalar(state.world.body.size); paintPlanet(state.world.body); }
   stars.geometry.setDrawRange(0, starCount); stars.material.size = starSize; stars.material.color.set(starColor);
   land.scale.y = state.world.relief; ground.material.roughness = state.world.roughness;
   pebbles.material.color.set(state.world.rock); rockMat.roughness = state.world.rockRoughness; pad.material.color.set(state.world.pad);
-  [hullMat, gunMat, darkMat, spentMat].forEach(metal => metal.envMap = state.world.envMap!);
+  [hullMat, gunMat, darkMat, copperMat, spentMat].forEach(metal => metal.envMap = state.world.envMap!);
   paintSky(state.world.sky); paintClouds(state.world.clouds); (scene.fog as THREE.FogExp2).color.set(state.world.fog[0]); (scene.fog as THREE.FogExp2).density = state.world.fog[1]; land.visible = state.world.land !== false;
   const { color = 0, level = 0 } = state.world.glow ?? {};
   ground.material.emissiveMap = state.world.glowMap ?? noGlow; ground.material.emissive.set(color); ground.material.emissiveIntensity = level;
   WORLDS.forEach(other => { if (other.scenery) other.scenery.visible = other === state.world; });
-  dress(state.world);
+  const [capColor, capAmount] = state.world.cap ?? [0, 0]; cap.color.value.set(capColor); cap.amount.value = capAmount;
+  dress(state.world); plantTotems();
 }
 function build(of: World) {
   skin(of);
@@ -137,9 +141,14 @@ export function finishLevel() {
   if (record) localStorage.setItem(bestKey(state.level), JSON.stringify({ score: state.score, time, shots: state.shots }));
   results.push({ score: state.score, time, shots: state.shots, record });
   navigator.vibrate?.([30, 60, 30, 60, 80]);
-  if (state.level + 1 < LEVELS.length) { sfx.levelUp(); startLevel(state.level + 1); return; }
-  state.finished = true; sfx.win(); document.exitPointerLock?.(); showResults();
-  announce('Parcours terminé', 'Bravo', 'Gâchette pour rejouer');
+  // A beat to see the fifth totem light up. Leaving meanwhile keeps the record and cancels the next step.
+  const { generation } = state;
+  setTimeout(() => {
+    if (generation !== state.generation) return;
+    if (state.level + 1 < LEVELS.length) { sfx.levelUp(); startLevel(state.level + 1); return; }
+    state.finished = true; sfx.win(); document.exitPointerLock?.(); showResults();
+    if (renderer.xr.isPresenting) announce('Initiation terminée', 'Onpa Blaster', 'Gâchette pour rejouer');
+  }, 1100);
 }
 
 export function switchLevel(step: number) { if (!state.finished && LEVELS[state.level + step]) startGame(state.level + step); }

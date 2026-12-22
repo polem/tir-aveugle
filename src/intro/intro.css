@@ -1,0 +1,20 @@
+#intro{display:none;position:fixed;inset:0;background:#000}
+[data-state=intro] #intro{display:block}
+/* Portrait phones get the whole frame: cropping it would lose both characters. */
+#introFilm{width:100%;height:100%;object-fit:cover}
+@media (max-aspect-ratio:4/3){#introFilm{object-fit:contain}}
+#introFilm::cue{font:1em Geist,system-ui,sans-serif;background:rgba(2,4,12,.7)}
+
+.title{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:6vh;visibility:hidden;background:radial-gradient(circle,#1a1c24,#08090d 70%);cursor:pointer}
+#intro[data-beat=title] .title{visibility:visible}
+.title img{width:min(82vw,130vh)}
+#intro[data-beat=title] .title img{animation:slam .7s cubic-bezier(.15,1.1,.3,1) both}
+@keyframes slam{from{transform:scale(1.7);opacity:0}}
+.title::after{content:"";position:absolute;inset:0;background:#fff3da;opacity:0;pointer-events:none}
+#intro[data-beat=title] .title::after{animation:afterglow .9s ease-out}
+@keyframes afterglow{from{opacity:1}}
+#introGo{padding:.6em 1.4em;font-size:1.15rem;color:var(--amber);animation:invite 1.4s 1s ease-in-out infinite alternate both}
+@keyframes invite{from{opacity:.5}}
+#introSkip{position:absolute;right:calc(20px + env(safe-area-inset-right));top:calc(16px + env(safe-area-inset-top));padding:.6em 1em;border-radius:4px;background:rgba(0,0,0,.45);font-size:.95rem}
+#intro[data-beat=title] #introSkip{visibility:hidden}
+@media (prefers-reduced-motion:reduce){#intro .title img,#intro .title::after{animation:none}}

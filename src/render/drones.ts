@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { backdrop } from './land';
+import { model } from './models';
 import { bumpMaps, radial } from './textures';
 import { randFloat } from '../util';
 import { envMap } from './lighting';
@@ -34,17 +34,16 @@ const brushed = bumpMaps(512, .8, ctx => {
   ctx.stroke();
 });
 Object.values(brushed).forEach(map => map.repeat.set(3, 2));
-// Training drones: a plain dark metal sphere split at the equator, its inner core glowing through the slit.
+// Training drones: dark riveted plates, a core glowing through the seam at the equator and one round red eye.
 const HULL = .34;
-export const hullMat = new THREE.MeshStandardMaterial({ envMap, color: 0x5a6068, metalness: .75, roughness: .6, map: white, metalnessMap: white, roughnessMap: brushed.relief, normalMap: brushed.normal, normalScale: new THREE.Vector2(.35, .35), emissive: 0x1a1d22, side: THREE.DoubleSide });
+export const hullMat = new THREE.MeshStandardMaterial({ envMap, color: 0x5a6068, metalness: .75, roughness: .6, map: white, metalnessMap: white, roughnessMap: brushed.relief, normalMap: brushed.normal, normalScale: new THREE.Vector2(.35, .35), emissive: 0x16110f, side: THREE.DoubleSide });
 // A partial sphere keeps the UVs of the whole one.
 function hullCap(from: number, to: number, segments = 32, sweep = Math.PI * 2) {
   const geo = new THREE.SphereGeometry(HULL, segments, 12, 0, sweep, from, to - from), uv = geo.attributes.uv;
   for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * sweep / (Math.PI * 2), 1 - (from + (1 - uv.getY(i)) * (to - from)) / Math.PI);
   return geo;
 }
-const droneGeo = mergeGeometries([hullCap(0, Math.PI / 2 - .03), hullCap(Math.PI / 2 + .03, Math.PI)]);
-const coreGeo = new THREE.SphereGeometry(HULL - .03, 20, 12);
+const droneGeo = model('drone_hull'), coreGeo = model('drone_core'), pupilGeo = model('drone_pupil'), pupilMat = new THREE.MeshBasicMaterial({ color: 0xffd8c8, toneMapped: false });
 // A hit breaks the hull into its eight octants.
 export const DIAGONAL = new THREE.Vector3(-1, 1, 1).normalize(), plateGeo = hullCap(0, Math.PI / 2, 6, Math.PI / 2).translate(.17, -.17, -.17);
 export const CORNERS = [-1, 1].flatMap(x => [-1, 1].flatMap(y => [-1, 1].map(z => new THREE.Vector3(x, y, z).multiplyScalar(.17))));
@@ -58,7 +57,7 @@ export function buildCubes(layout: THREE.Vector3[]) {
   carousel.rotation.y = 0;
   cubes = layout.map(p => {
     const c = new THREE.Mesh(droneGeo, hullMat), core = new THREE.Mesh(coreGeo, new THREE.MeshBasicMaterial({ toneMapped: false }));
-    c.castShadow = c.receiveShadow = true; c.userData = { gone: 9, jolt: 9, home: p, push: new THREE.Vector3() }; c.add(core); c.position.copy(p); carousel.add(c); return c;
+    c.castShadow = c.receiveShadow = true; c.userData = { gone: 9, jolt: 9, home: p, push: new THREE.Vector3() }; c.add(core, new THREE.Mesh(pupilGeo, pupilMat)); c.position.copy(p); carousel.add(c); return c;
   });
 }
 export function targetPosition() { return cubes[state.target].getWorldPosition(v); }

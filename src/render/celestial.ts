@@ -10,7 +10,7 @@ const starPositions = [...Array(1600)].flatMap(() => v.setFromSphericalCoords(35
 export const stars = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(starPositions, 3)),
   new THREE.PointsMaterial({ sizeAttenuation: false, toneMapped: false, fog: false }));
 const glare = radial(128, [[0, '#fff'], [.18, '#fff'], [.2, 'rgba(255,255,255,.3)'], [1, 'rgba(255,255,255,0)']]);
-export const [sun, twin] = [0, 1].map(() => sprite(glare, { depthWrite: false, blending: THREE.AdditiveBlending }));
+export const sun = sprite(glare, { depthWrite: false, blending: THREE.AdditiveBlending });
 export const planetTex = canvasTexture(512, 512), planet = sprite(planetTex, { depthWrite: false });
 export function paintPlanet({ at, bands, rings, clouds, daylit }: Body) {
   const ctx = planetTex.image.getContext('2d')!, band = (from: number, to: number) => {

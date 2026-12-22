@@ -1,2 +1,6 @@
 node_modules
 dist
+__pycache__
+*.blend1
+models/archive
+.DS_Store

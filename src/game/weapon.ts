@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { sprite } from '../render/textures';
 import { GRAVITY, cycle, emit, softDot } from '../render/particles';
 import { cam, scene } from '../render/renderer';
@@ -8,6 +7,7 @@ import { spinStep } from '../render/scratch';
 import { height } from '../render/terrain';
 import { envMap, groundBounce } from '../render/lighting';
 import { PARTS, gainOf, photo, white } from '../render/surfaces';
+import { model } from '../render/models';
 import { armor, hullMat } from '../render/drones';
 import { randFloat, smooth } from '../util';
 
@@ -60,18 +60,16 @@ Promise.all(PARTS.deck.map(kind => photo('metal_plate_02', kind))).then(maps => 
   }
 }, () => {});
 export const spentMat = new THREE.MeshStandardMaterial({ envMap, color: 0x3a3d44, metalness: .8, roughness: .4, emissive: 0xff5a1f, emissiveIntensity: .5 });
-const box = (width: number, height: number, depth: number, x: number, y: number, z: number, tilt = 0) => new THREE.BoxGeometry(width, height, depth).rotateX(tilt).translate(x, y, z);
 const tube = (radius: number, length: number, x: number, y: number, z: number) => new THREE.CylinderGeometry(radius, radius, length, 12).rotateX(Math.PI / 2).translate(x, y, z);
 const cellGeo = tube(.018, .09, 0, 0, 0);
-// Railgun pointing down -z with the grip at the origin: receiver, twin rails wrapped in coils, scope, stock and an energy cell under the fore-end.
+export const copperMat = new THREE.MeshStandardMaterial({ envMap, color: 0x9a4f2c, metalness: .85, roughness: .42, normalMap: armor.normal, normalScale: new THREE.Vector2(.25, .25) });
+const gloveMat = new THREE.MeshStandardMaterial({ color: 0x5c3424, roughness: .85 }), furMat = new THREE.MeshStandardMaterial({ color: 0xf08a34, roughness: 1 }), sleeveMat = new THREE.MeshStandardMaterial({ color: 0xc89058, roughness: 1 });
+// Onpa's blaster in his gloved hand, pointing down -z with the grip at the origin: a steel breech, a glowing glass chamber,
+// a copper barrel ending in a ring of light, and an energy cell under it.
 export function makeWeapon() {
-  const group = new THREE.Group(), recoil = new THREE.Group(), coil = new THREE.MeshStandardMaterial({ color: 0x2a1404, emissive: 0xffb547, roughness: .4 });
-  const cell = new THREE.Mesh(cellGeo, coil), muzzle = new THREE.Object3D(); muzzle.position.set(0, .012, -.72);
-  recoil.add(cell, muzzle,
-    new THREE.Mesh(mergeGeometries([box(.07, .09, .34, 0, 0, -.02), box(.014, .034, .5, -.024, .012, -.44), box(.014, .034, .5, .024, .012, -.44), box(.05, .02, .22, 0, .056, -.02),
-      tube(.022, .16, 0, .088, -.02), box(.085, .052, .06, 0, .012, -.24), box(.085, .052, .04, 0, .012, -.67)]), gunMat),
-    new THREE.Mesh(mergeGeometries([box(.04, .11, .05, 0, -.09, .08, .3), box(.055, .075, .2, 0, -.012, .25), box(.06, .05, .16, 0, -.06, -.12), box(.09, .014, .1, 0, 0, -.02), tube(.026, .03, 0, .088, -.11)]), darkMat),
-    new THREE.Mesh(mergeGeometries([...[0, 1, 2, 3, 4].map(i => new THREE.TorusGeometry(.04, .008, 6, 16).translate(0, .012, -.32 - i * .07)), box(.012, .012, .46, 0, .012, -.44)]), coil));
+  const group = new THREE.Group(), recoil = new THREE.Group(), coil = new THREE.MeshStandardMaterial({ color: 0x3a1a04, emissive: 0xff8a26, roughness: .3 });
+  const cell = new THREE.Mesh(cellGeo, coil), muzzle = new THREE.Object3D(); muzzle.position.set(0, .03, -.42);
+  recoil.add(cell, muzzle, ...([['blaster_steel', gunMat], ['blaster_copper', copperMat], ['blaster_dark', darkMat], ['blaster_light', coil], ['hand_glove', gloveMat], ['hand_fur', furMat], ['hand_sleeve', sleeveMat]] as const).map(([part, material]) => new THREE.Mesh(model(part), material)));
   group.add(recoil);
   return { group, recoil, coil, cell, muzzle, age: 9, ejected: true };
 }
@@ -92,13 +90,13 @@ export function animateWeapon(weapon: Weapon, dt: number, dim: number) {
   const t = weapon.age += dt, kick = Math.exp(-t * 9) * Math.cos(t * 16), cycle = smooth(t, .28, .36) * (1 - smooth(t, .5, .95));
   weapon.recoil.position.z = .09 * kick; weapon.recoil.rotation.set(.2 * kick + .08 * cycle, 0, -.35 * cycle);
   weapon.coil.emissiveIntensity = (5 * Math.exp(-t * 6) + .08 + .45 * smooth(t, .5, 1)) * dim;
-  weapon.cell.visible = t > .4; weapon.cell.position.set(0, -.105 - .06 * (1 - smooth(t, .4, .5)), -.12);
+  weapon.cell.visible = t > .4; weapon.cell.position.set(0, -.062 - .06 * (1 - smooth(t, .4, .5)), -.12);
   if (t > .28 && !weapon.ejected) { weapon.ejected = true; eject(weapon); }
 }
 
 // The desktop weapon lives in its own scene drawn after a depth clear, so it never clips into cubes or the ground.
 export const viewScene = new THREE.Scene(), holder = new THREE.Group(), view = makeWeapon();
-// A faint visor glow keeps the shaded side of the weapon readable.
-export const viewFill = new THREE.DirectionalLight(0x9fe3ff), viewSun = new THREE.DirectionalLight(0xfff2dd), viewBounce = groundBounce(), VIEW_LIGHTS: [THREE.Light, number][] = [[viewSun, 9], [viewFill, 1.2], [viewBounce, 2.5]], viewFlash = new THREE.PointLight(0xffc680, 0, 3), flashLight = new THREE.PointLight(0xffc680, 0, 12);
+// A faint warm light keeps the shaded side of the weapon readable.
+export const viewFill = new THREE.DirectionalLight(0xffc89a), viewSun = new THREE.DirectionalLight(0xfff2dd), viewBounce = groundBounce(), VIEW_LIGHTS: [THREE.Light, number][] = [[viewSun, 9], [viewFill, 1.2], [viewBounce, 2.5]], viewFlash = new THREE.PointLight(0xffc680, 0, 3), flashLight = new THREE.PointLight(0xffc680, 0, 12);
 viewFlash.position.z = .15; view.muzzle.add(viewFlash);
 viewFill.position.set(-1, .6, 1); holder.add(view.group, viewFill, viewFill.target); viewScene.add(viewSun, viewBounce, holder); scene.add(flashLight); cam.userData.weapon = view; view.group.scale.setScalar(.8);

@@ -3,24 +3,26 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Tir à l'oreille</title>
+<title>Onpa Blaster</title>
+<link rel="icon" type="image/png" href="./public/icon.png">
+<meta name="theme-color" content="#0d0e12">
 <!-- Surface textures: photo scans from Poly Haven (https://polyhaven.com), licensed CC0 1.0, hosted in textures/:
-     gravelly_sand, cliff_side, dark_rock_02, mud_cracked_dry_03, snow_02, damp_sand, coral_ground_02, damaged_concrete_floor, metal_plate, metal_plate_02.
+     cliff_side, damaged_concrete_floor, damp_sand, dark_rock_02, gravelly_sand, metal_plate_02, snow_02.
      Cloud masks in textures/sky/ are drawn from the Poly Haven skies kloofendal_48d_partly_cloudy_puresky and kloofendal_overcast_puresky (CC0 1.0). -->
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,200..800&family=Geist:wght@400..700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Protest+Revolution&family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,200..800&family=Geist:wght@400..700&display=swap">
 </head>
 <body>
 <div id="crosshair"></div>
 <main id="menu">
 <div>
-<h1 id="title" aria-label="Tir à l'oreille"></h1>
-<p class="pitch">Des drones identiques, un seul sonne. Fermez les yeux pour l'entendre, tournez-vous vers lui et tirez. Cinq cibles par niveau.</p>
-<p class="phones"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="2.5" y="14" width="4.5" height="7" rx="1.5"/><rect x="17" y="14" width="4.5" height="7" rx="1.5"/></svg>Mettez un casque audio : sans lui, impossible de situer le son.</p>
+<h1><img id="title" alt="Onpa Blaster" width="871" height="378"></h1>
+<div class="master"><img data-src="hibouto-calm" alt="Hibouto"><p class="pitch">« Des drones identiques, un seul sonne. Ferme les yeux pour l'entendre, tourne-toi vers lui, et tire. Cinq cibles justes éveillent les cinq totems. »</p></div>
+<p class="phones"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="2.5" y="14" width="4.5" height="7" rx="1.5"/><rect x="17" y="14" width="4.5" height="7" rx="1.5"/></svg>Mets un casque audio : sans lui, impossible de situer le son.</p>
 <dl>
 <dt class="desk">Ordinateur</dt><dd class="desk">souris pour viser, clic pour tirer, Espace maintenu pour fermer les yeux</dd>
 <dt class="desk">Quest</dt><dd class="desk">gâchette pour tirer, bouton de prise maintenu pour fermer les yeux</dd>
-<dt>Mobile</dt><dd>tournez-vous avec le téléphone (ou glissez) pour viser, touchez pour tirer, bouton pour fermer ou rouvrir les yeux</dd>
+<dt>Mobile</dt><dd>tourne-toi avec le téléphone (ou glisse) pour viser, touche pour tirer, bouton pour fermer ou rouvrir les yeux</dd>
 </dl>
 </div>
 <div>
@@ -28,8 +30,14 @@
 <div id="difficulty"></div>
 <ol id="levels"></ol>
 <button id="studioOpen">Studio : mixer les morceaux du jeu</button>
+<button id="introOpen">Revoir l'intro</button>
 </div>
 </main>
+<section id="intro" aria-label="Introduction">
+<video id="introFilm" playsinline preload="auto"><track id="introCaptions" kind="captions" srclang="fr" label="Français" default></video>
+<button id="introSkip">Passer</button>
+<div class="title"><img id="introLogo" alt="Onpa Blaster"><button id="introGo"></button></div>
+</section>
 <section id="studio" aria-label="Studio">
 <div class="st-bar">
 <strong>Studio</strong>
@@ -50,7 +58,7 @@
 </header>
 <div id="toast"></div>
 <div id="energy" hidden><i></i></div>
-<p id="state"><span class="open"><kbd>Espace</kbd> maintenu pour fermer les yeux</span><span class="shut">Yeux fermés, vous écoutez</span></p>
+<p id="state"><span class="open"><kbd>Espace</kbd> maintenu pour fermer les yeux</span><span class="shut">Yeux fermés, écoute</span></p>
 <button id="eyes">Fermer les yeux</button>
 <button id="gyro"></button>
 <button id="ping">Ping</button>
@@ -59,7 +67,8 @@
 </div>
 <section id="end">
 <div>
-<h2>Parcours terminé</h2>
+<h2>Initiation terminée</h2>
+<div class="master"><img data-src="hibouto-speaking" alt="Hibouto"><p id="verdict"></p></div>
 <table id="rows"></table>
 <p><button id="again">Rejouer</button><button id="back">Menu</button></p>
 </div>
