@@ -11,7 +11,7 @@ import { makeWeapon, view } from '../game/weapon';
 import { shoot } from '../game/shoot';
 import { gyroOn } from './gyro';
 import { studioKey } from '../studio';
-import { switchLevel } from '../game/game';
+import { firstLevel, results, startGame, switchLevel } from '../game/game';
 
 // Sonar: a ping leaves the player (eyes closed, at most once a second); the target answers with an echo delayed by its
 // distance (sound slowed fourfold so the delay is audible) and spatialised from where it is.
@@ -32,7 +32,7 @@ export let eyesKey = false;
 export const hands = [0, 1].map(i => {
   const c = renderer.xr.getController(i); scene.add(c);
   c.userData.weapon = makeWeapon(); c.userData.weapon.group.scale.setScalar(.6); c.add(c.userData.weapon.group);
-  c.addEventListener('selectstart', () => shoot(c));
+  c.addEventListener('selectstart', () => { if (!state.finished) shoot(c); else if (state.bannerTime <= 0 && results.length) startGame(firstLevel); });
   c.addEventListener('squeezestart', () => c.userData.squeeze = true);
   c.addEventListener('squeezeend', () => c.userData.squeeze = false);
   c.addEventListener('disconnected', () => c.userData.squeeze = false);

@@ -27,7 +27,7 @@ export function dress(of: World) {
     [soil.map, soil.normalMap, soil.arm].forEach(map => map?.repeat.setScalar(300 / (state.world.soil?.[1] ?? 3)));
     paintGround();
   }
-  if (deckMat) { deckMat.map = deck.map; deckMat.normalMap = deck.normalMap!; deckMat.roughnessMap = deckMat.metalnessMap = deckMat.aoMap = deck.arm; deckMat.color.set(of.rock).multiplyScalar((deck.gain.r + deck.gain.g + deck.gain.b) / 3); }
+  if (deckMat) { deckMat.map = deck.map; deckMat.normalMap = deck.normalMap!; deckMat.roughnessMap = deckMat.aoMap = deck.arm; deckMat.color.set(of.rock).multiplyScalar((deck.gain.r + deck.gain.g + deck.gain.b) / 3); }
 }
 
 export const ground = new THREE.Mesh(groundGeo, new THREE.MeshStandardMaterial({ vertexColors: true, map: grain, roughness: 1, ...lean ? {} : { normalMap: regolith, roughnessMap: white, aoMap: white } }));
@@ -53,7 +53,6 @@ function strew<T extends THREE.InstancedMesh>(mesh: T, minSize: number, maxSize:
   mesh.castShadow = mesh.receiveShadow = true; land.add(mesh); return mesh;
 }
 export const rockMat = triplanar(new THREE.MeshStandardMaterial(), 3), totemMat = triplanar(new THREE.MeshStandardMaterial({ roughness: .95 }), 1.6);
-export let rockGeo: THREE.BufferGeometry;
 const rockSets = [0, 9, 18].map(seed => {
   const sphere = new THREE.IcosahedronGeometry(1, 3); sphere.deleteAttribute('uv'); sphere.deleteAttribute('normal');
   const geo = mergeVertices(sphere), pos = geo.attributes.position;
@@ -62,7 +61,7 @@ const rockSets = [0, 9, 18].map(seed => {
     w.multiplyScalar(1 + noise.noise(w.x * 1.2 + seed, w.y * 1.2, w.z * 1.2) * .55 + noise.noise(w.x * 4, w.y * 4 + seed, w.z * 4) * .14);
     pos.setXYZ(i, w.x, w.y * .65, w.z);
   }
-  geo.computeVertexNormals(); rockGeo ??= geo;
+  geo.computeVertexNormals();
   return strew(new THREE.InstancedMesh(geo, rockMat, 14), .2, 1.3, 8, 40);
 });
 export const pebbles = strew(new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), new THREE.MeshStandardMaterial({ roughness: 1, flatShading: true }), 600), .02, .1, 1.5, 22);
@@ -71,7 +70,7 @@ pebbles.castShadow = false;
 export const thinned: THREE.InstancedMesh[] = [];
 export let sparse: boolean;
 export function setQuality(light: boolean) {
-  sparse = light; thinned.forEach(mesh => { mesh.count = Math.ceil(mesh.userData.full / (light ? 2 : 1)); if (mesh.userData.fullShadow) mesh.castShadow = !light; });
+  sparse = light; thinned.forEach(mesh => { mesh.count = Math.ceil(mesh.userData.full / (light ? 2 : 1)); });
   sunLight.shadow.mapSize.setScalar(light ? 1024 : 2048); sunLight.shadow.radius = light ? 1.5 : 2.5; sunLight.shadow.map?.dispose(); sunLight.shadow.map = null;
   pebbles.count = light ? 150 : 600; rockSets.forEach(set => set.count = light ? 6 : 14);
 }

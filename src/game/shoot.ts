@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { ac } from '../audio/engine';
 import { bank, sfx } from '../audio/bank';
 import { state } from '../state';
-import { finishLevel, firstLevel, pickTarget, refresh, results, startGame, toast } from './game';
+import { finishLevel, pickTarget, refresh, toast } from './game';
 import { HITS_PER_LEVEL, LEVELS } from '../config/levels';
 import { dir, origin, q, w } from '../render/scratch';
 import { flashLight, impact, launch } from './weapon';
@@ -16,8 +16,7 @@ import { height } from '../render/terrain';
 
 export function shoot(obj: THREE.Object3D) {
   if (!ac || !bank.ambience) return;
-  if (state.finished) { if (state.bannerTime > 0 || !results.length) return; startGame(firstLevel); return; }
-  if (state.hits === HITS_PER_LEVEL) return;
+  if (state.finished || state.hits === HITS_PER_LEVEL) return;
   obj.getWorldPosition(origin); obj.getWorldQuaternion(q); dir.set(0, 0, -1).applyQuaternion(q);
   state.shots++; sfx.shot();
   const weapon = obj.userData.weapon, muzzle = weapon.muzzle.getWorldPosition(new THREE.Vector3());

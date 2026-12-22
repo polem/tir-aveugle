@@ -44,8 +44,7 @@ function paintDesk() {
 
 function studioTrack(i: number) { state.level = i; setWorld(WORLDS[i]); paintDesk(); }
 function openStudio(i = 0) {
-  if (!ac) startAudio();
-  ac.resume(); state.studio = true; state.studioPaused = false; state.finished = true; state.hits = HITS_PER_LEVEL;
+  startAudio(); state.studio = true; state.studioPaused = false; state.finished = true; state.hits = HITS_PER_LEVEL;
   document.body.classList.remove('sonar'); cubes.forEach(c => c.visible = false);
   show('studio'); studioTrack(i); requestAnimationFrame(meters);
 }

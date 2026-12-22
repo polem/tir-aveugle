@@ -13,7 +13,7 @@ import { carousel, cubes, targetPosition, underglow } from './render/drones';
 import { decoy, levelStart, switchLevel, tick } from './game/game';
 import { banner, clockFace, ear, guide, panel, veil } from './render/overlays';
 import { forward, head, lastLook, matrix, q, tint, toTarget, up, w } from './render/scratch';
-import { type Bit, VIEW_LIGHTS, animateWeapon, casings, copperMat, darkMat, flashLight, gunMat, holder, scorches, slugs, tumble, view, viewFlash, viewScene } from './game/weapon';
+import { type Bit, VIEW_LIGHTS, animateWeapon, casings, flashLight, holder, scorches, slugs, tumble, view, viewFlash, viewScene, weaponMetals } from './game/weapon';
 import { time } from './render/scenery';
 import { SLUG_SPEED, particles, sparkAt, sparkTint, sparks } from './render/particles';
 import { ac, aimFilter, ambience, beaconBus, occlusion, setPannerPosition, sources } from './audio/engine';
@@ -25,7 +25,7 @@ let frame = 0;
 renderer.setAnimationLoop(ms => {
   // Clamped both ways: a timestamp going backwards would otherwise push NaN into the audio params and stop the loop.
   let dt = Math.min(Math.max((ms - last) / 1000, 0), .05); last = ms;
-  pace(dt);
+  if (!state.intro) pace(dt);
   // Hit stop: the world nearly freezes for a beat on impact.
   if (state.hitStop > 0) { state.hitStop -= dt; dt *= .05; }
   state.popupAge += dt; popup.visible = state.popupAge < 1.2; popup.material.opacity = 1 - smooth(state.popupAge, .7, 1.2); popup.position.y += dt * .6;
@@ -83,14 +83,14 @@ renderer.setAnimationLoop(ms => {
   const dim = 1 - state.veilAmount;
   state.flashAge += dt; flashLight.intensity = 25 * Math.max(1 - state.flashAge / .08, 0);
   viewFlash.intensity = flashLight.intensity * .1;
-  VIEW_LIGHTS.forEach(([light, intensity]) => light.intensity = intensity * dim); gunMat.envMapIntensity = darkMat.envMapIntensity = copperMat.envMapIntensity = dim;
+  VIEW_LIGHTS.forEach(([light, intensity]) => light.intensity = intensity * dim); weaponMetals.forEach(metal => metal.envMapIntensity = dim);
   state.lagYaw = (state.lagYaw + cam.rotation.y - state.lastYaw) * Math.exp(-dt * 9); state.lagPitch = (state.lagPitch + cam.rotation.x - state.lastPitch) * Math.exp(-dt * 9);
   state.lastYaw = cam.rotation.y; state.lastPitch = cam.rotation.x;
   holder.position.copy(head); holder.quaternion.copy(q);
   view.group.position.set(.15 + Math.sin(ms / 1100) * .004, -.15 + Math.sin(ms / 550) * .004, -.42);
   view.group.rotation.set(clamp(-state.lagPitch, -.12, .12), .05 + clamp(-state.lagYaw, -.15, .15), 0);
   weapons.forEach(weapon => animateWeapon(weapon, dt, dim));
-  time.value = ms / 1000; state.world.scenery!.userData.animate?.(time.value, dt);
+  time.value = ms / 1000; state.world.scenery!.userData.animate?.(time.value);
   sparks.visible = false;
   particles.forEach((p, i) => {
     const alive = (p.age += dt) < p.life, fade = alive ? p.opacity * (1 - p.age / p.life) : 0;
@@ -127,7 +127,7 @@ renderer.setAnimationLoop(ms => {
     glide(occlusion.frequency, hidden ? 650 : 20000, .12);
     glide(ambience.gain, closed ? .03 : state.musicOn ? .05 : .12, .3);
     if (state.music) {
-      glide(state.music.gain.gain, state.studio ? .6 * studioMaster() : state.musicOn && !state.intro ? closed ? settings().music : .6 : 0, .15);
+      glide(state.music.gain.gain, state.studio ? .6 * studioMaster() : state.musicOn ? closed ? settings().music : .6 : 0, .15);
       glide(state.music.eyes.frequency, closed ? 280 : 11500, closed ? .15 : .45);
       // Turning fast tightens the music around the beat; stillness and long listening open space; a miss strains it with metal.
       const turn = q.angleTo(lastLook) / Math.max(dt, 1e-3); lastLook.copy(q);
@@ -138,7 +138,7 @@ renderer.setAnimationLoop(ms => {
       glide(state.music.calm.gain, (1 - .6 * mood.agitation) * (1 - .35 * mood.depth), .3);
       glide(state.music.hallLevel.gain, .5 + .4 * mood.depth + .2 * mood.night, .5);
       glide(state.music.strain.gain, .6 * mood.tension, .2);
-      glide(state.music.kick.gain, state.studio ? .7 * studioMaster() : state.musicOn && !closed && !state.intro ? .7 : 0, .1);
+      glide(state.music.kick.gain, state.studio ? .7 * studioMaster() : state.musicOn && !closed ? .7 : 0, .1);
     }
     const l = ac.listener;
     if (l.positionX) {

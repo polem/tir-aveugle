@@ -9,16 +9,17 @@ import bpy
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+import kit
 import paint
 import props
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
-material, _ = paint.painted()
+material = paint.painted()
 models = [*props.blaster(), *props.everything()]
 for obj in models:
     obj.data.materials.clear()
     obj.data.materials.append(material)
-    print('MODEL', obj.name, sum(len(p.vertices) - 2 for p in obj.data.polygons), 'triangles')
+    print('MODEL', obj.name, kit.triangles(obj), 'triangles')
 bpy.ops.wm.save_as_mainfile(filepath=str(HERE / 'props.blend'), compress=True)
 
 for obj in models:

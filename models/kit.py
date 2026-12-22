@@ -1,6 +1,5 @@
 """Modelling kit: painted primitives, fused into soft volumes or left crisp, merged into one mesh per part."""
 import math
-import random
 
 import bpy
 from mathutils import Euler, Matrix, Vector
@@ -14,7 +13,6 @@ def rgb(code):
 
 
 def make(verts, faces, color, smooth=True):
-    """color: a hex code, or a function of the vertex position returning one from rgb()."""
     mesh = bpy.data.meshes.new('part')
     mesh.from_pydata(verts, [], faces)
     mesh.update()
@@ -25,30 +23,12 @@ def make(verts, faces, color, smooth=True):
     return paint(obj, color)
 
 
-KINDS = {'plain': 0, 'fur': 1, 'cloth': 2, 'leather': 3, 'shiny': 4, 'glow': 5}
-
-
-def paint(obj, color, kind=None):
-    """Every part carries three layers for the painted materials: its colour, its kind, and the lie of its fur."""
+def paint(obj, color):
     mesh = obj.data
-    fetch = lambda name, form: mesh.attributes.get(name) or mesh.attributes.new(name, form, 'POINT')
-    layer, sort, _ = fetch('Color', 'FLOAT_COLOR'), fetch('Kind', 'FLOAT'), fetch('Strand', 'FLOAT_VECTOR')
-    flat = rgb(color) if isinstance(color, str) else None
-    for i, vertex in enumerate(mesh.vertices):
-        layer.data[i].color = flat or color(vertex.co)
-        if kind:
-            sort.data[i].value = KINDS[kind]
+    layer = mesh.attributes.get('Color') or mesh.attributes.new('Color', 'FLOAT_COLOR', 'POINT')
+    for point in layer.data:
+        point.color = rgb(color)
     mesh.color_attributes.active_color = mesh.color_attributes['Color']
-    return obj
-
-
-def of(obj, kind, comb=None):
-    """Sets a part's kind. comb(position) -> (angle around the flow, distance along it) lays its fur."""
-    for i, vertex in enumerate(obj.data.vertices):
-        obj.data.attributes['Kind'].data[i].value = KINDS[kind]
-        if comb:
-            around, along = comb(vertex.co)
-            obj.data.attributes['Strand'].data[i].vector = (math.cos(around) * 9, math.sin(around) * 9, along * 9)
     return obj
 
 
@@ -63,6 +43,14 @@ def bake(obj, *modifiers):
     obj.modifiers.clear()
     obj.data = mesh
     return obj
+
+
+def triangles(obj):
+    return sum(len(p.vertices) - 2 for p in obj.data.polygons)
+
+
+def thin(obj, most):
+    return bake(obj, ('DECIMATE', {'ratio': min(1, most / max(1, triangles(obj)))}))
 
 
 def join(parts, name=None):
@@ -162,6 +150,6 @@ def fuse(parts, voxel, color, faces=None, relax=4):
     steps = [('REMESH', {'mode': 'VOXEL', 'voxel_size': voxel, 'use_smooth_shade': True}), ('SMOOTH', {'factor': .5, 'iterations': relax})]
     bake(obj, *steps)
     if faces:
-        bake(obj, ('DECIMATE', {'ratio': min(1, faces / max(1, sum(len(p.vertices) - 2 for p in obj.data.polygons)))}))
+        thin(obj, faces)
     obj.data.shade_smooth()
     return paint(obj, color)

@@ -54,7 +54,7 @@ export function plate(ctx: CanvasRenderingContext2D) {
   ctx.clearRect(0, 0, width, height); ctx.beginPath();
   ([[28, 3], [width - 3, 3], [width - 3, height - 28], [width - 28, height - 3], [3, height - 3], [3, 28]] satisfies [number, number][]).forEach(c => ctx.lineTo(...c)); ctx.closePath();
   ctx.fillStyle = 'rgba(6,6,8,.82)'; ctx.fill(); ctx.strokeStyle = AMBER; ctx.lineWidth = 3; ctx.stroke();
-  ctx.textAlign = 'center'; ctx.strokeStyle = ctx.fillStyle = SEAL; ctx.beginPath(); ctx.roundRect(width - 66, 20, 44, 44, 6); ctx.stroke(); ctx.font = `700 32px ${FONT}`; ctx.fillText('音', width - 44, 53);
+  ctx.textAlign = 'center'; ctx.strokeStyle = ctx.fillStyle = SEAL; ctx.strokeRect(width - 66, 20, 44, 44); ctx.font = `700 32px ${FONT}`; ctx.fillText('音', width - 44, 53);
 }
 export function text(ctx: CanvasRenderingContext2D, str: string, x: number, y: number, size: number, color = BONE, weight = 400, font = FONT) {
   ctx.font = `${weight} ${size}px ${font}`; ctx.fillStyle = color; ctx.fillText(str, x, y, ctx.canvas.width - 60);

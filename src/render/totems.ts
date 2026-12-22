@@ -3,12 +3,12 @@ import { backdrop, totemMat } from './land';
 import { model } from './models';
 import { height } from './terrain';
 import { state } from '../state';
-import { HITS_PER_LEVEL } from '../config/levels';
+import { HITS_PER_LEVEL, bearing } from '../config/levels';
 
 // One per hit to land, around the player beyond the drones: each hit lights the next.
-export const totems = [...Array(HITS_PER_LEVEL)].map((_, i) => {
+const totems = [...Array(HITS_PER_LEVEL)].map((_, i) => {
   const mesh = new THREE.Mesh(model('totem_stone'), totemMat), light = new THREE.Mesh(model('totem_light'), new THREE.MeshStandardMaterial({ color: 0x080604, emissive: 0xff8a26, emissiveIntensity: 0 }));
-  const a = (i - (HITS_PER_LEVEL - 1) / 2) * 2 * Math.PI / HITS_PER_LEVEL + .32;
+  const a = bearing(i);
   mesh.position.set(Math.sin(a) * 11, 0, -Math.cos(a) * 11); mesh.receiveShadow = true; mesh.add(light); backdrop.add(mesh); return { mesh, light };
 });
 export function plantTotems() {

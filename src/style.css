@@ -56,10 +56,9 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;touch-
 #menu{grid-template-columns:minmax(0,6fr) minmax(0,5fr);gap:7vw;align-items:center;padding:max(6vh,env(safe-area-inset-top)) max(7vw,env(safe-area-inset-right)) max(6vh,env(safe-area-inset-bottom)) max(7vw,env(safe-area-inset-left));overflow:auto;touch-action:pan-y;background:linear-gradient(100deg,rgba(13,14,18,.94) 30%,rgba(13,14,18,.35))}
 h1{margin:0 0 1em;line-height:0}
 h1 img{width:min(100%,46rem);height:auto}
-@keyframes arrive{from{opacity:0}}
-.master{display:flex;align-items:center;gap:1.2em;max-width:36em;margin:0 0 1.4em}
-.master img{flex:none;width:7em;filter:drop-shadow(0 0 14px rgba(159,227,255,.25))}
-.master p{margin:0;font-size:1.2rem}
+.hibouto{display:flex;align-items:center;gap:1.2em;max-width:36em;margin:0 0 1.4em}
+.hibouto img{flex:none;width:7em;filter:drop-shadow(0 0 14px rgba(159,227,255,.25))}
+.hibouto p{margin:0;font-size:1.2rem}
 .phones svg{flex:none}
 .phones{display:flex;gap:.7em;align-items:center;margin:0 0 1.6em;color:var(--sound)}
 dl{display:grid;grid-template-columns:auto 1fr;gap:.35em 1.2em;max-width:34em;margin:0;font-size:.9rem;opacity:.8}
@@ -132,6 +131,6 @@ th,td{padding:.5em .4em;text-align:right;font-weight:400;border-bottom:1px solid
 th{text-align:left}
 td:last-child{width:5em;font-size:.82rem;color:var(--amber)}
 .total>*{font-weight:700;border-bottom:0}
-#end p{display:flex;gap:1.6em;align-items:center;margin:1.6em 0 0}
+#end>div>p{display:flex;gap:1.6em;align-items:center;margin:1.6em 0 0}
 #again{padding:.7em 1.8em;border-radius:5px;background:var(--amber);color:var(--ink);font-weight:700}
 #back{text-decoration:underline}

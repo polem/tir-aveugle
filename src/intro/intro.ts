@@ -12,13 +12,13 @@ const SEEN = 'tir-aveugle.intro';
 export const introSeen = () => localStorage.getItem(SEEN) !== null;
 
 const stage = $('intro'), film = $<HTMLVideoElement>('introFilm'), captions = $<HTMLTrackElement>('introCaptions');
-let take = 0, done: (() => void) | null = null;
+let take = introSeen() ? 1 : 0, done = () => {};
 
 // Fetched only by players who will see it.
 export function loadIntro() {
-  $<HTMLImageElement>('introLogo').src = 'intro/logo.webp';
-  if (film.dataset.take === TAKES[take]) return;
-  film.dataset.take = TAKES[take]; film.src = `intro/${TAKES[take]}.mp4`; captions.src = `intro/${TAKES[take]}.vtt`; captions.track.mode = 'showing';
+  const src = `intro/${TAKES[take]}.mp4`;
+  if (film.getAttribute('src') === src) return;
+  film.src = src; captions.src = `intro/${TAKES[take]}.vtt`; captions.track.mode = 'showing';
 }
 function title() {
   if (!state.intro || stage.dataset.beat === 'title') return;
@@ -29,15 +29,15 @@ film.onended = film.onerror = title;
 
 // `then` runs inside the click that ends the intro, so it may lock the pointer, ask for the gyroscope or enter VR.
 export function playIntro(prompt: string, then: () => void) {
-  if (!ac) startAudio();
-  ac.resume(); state.intro = true; cam.rotation.set(0, 0, 0); done = then;
+  // The film brings its own sound: the game's falls silent until the end.
+  startAudio(); ac.suspend(); state.intro = true; cam.rotation.set(0, 0, 0); done = then;
   $('introGo').textContent = prompt; stage.dataset.beat = 'film'; show('intro');
   loadIntro(); film.currentTime = 0;
   film.play().catch(title);
 }
 function leave() {
   if (!state.intro) return;
-  state.intro = false; state.step = 0; film.pause(); take = (take + 1) % TAKES.length; localStorage.setItem(SEEN, '1'); done!();
+  state.intro = false; state.step = 0; film.pause(); take = (take + 1) % TAKES.length; localStorage.setItem(SEEN, '1'); ac.resume(); done();
 }
 $('introSkip').onclick = leave;
 stage.onclick = () => { if (stage.dataset.beat === 'title') leave(); };

@@ -28,7 +28,7 @@ popup.renderOrder = 25; popup.scale.set(1, .5, 1); popup.visible = false; scene.
 export let ringScale = 1;
 export function explode(center: THREE.Vector3, orientation: THREE.Quaternion, points = 0, streak = 0) {
   state.blastAge = state.flashAge = 0; flashLight.position.copy(center); shock.position.copy(center); state.hitStop = .06;
-  shock.material.color.set(streak ? 0xff9f38 : 0xffffff); ringScale = streak ? 1.6 : 1;
+  shock.material.color.set(streak ? AMBER : 0xffffff); ringScale = streak ? 1.6 : 1;
   const ctx = popupTex.image.getContext('2d'); ctx.clearRect(0, 0, 256, 128); ctx.textAlign = 'center';
   text(ctx, '+' + points, 128, 62, 54, BONE, 800); if (streak) text(ctx, '×' + (1 + .5 * streak), 128, 112, 36, AMBER, 800);
   popupTex.needsUpdate = true; popup.position.copy(center); state.popupAge = 0;

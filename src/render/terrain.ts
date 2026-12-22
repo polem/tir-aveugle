@@ -6,7 +6,7 @@ import { WORLDS } from '../config/worlds';
 import { tint, w } from './scratch';
 
 export const noise = new ImprovedNoise();
-export const CRATERS = [[38, -30, 9], [-45, 12, 12], [10, 52, 7], [-28, -48, 6], [60, 35, 14]];
+const CRATERS = [[38, -30, 9], [-45, 12, 12], [10, 52, 7], [-28, -48, 6], [60, 35, 14]];
 export function terrain(x: number, z: number) {
   const r = Math.hypot(x, z);
   let h = 1.5 + Math.sin(x * .05 + Math.sin(z * .03) * 2) * 2.2 + Math.sin(z * .08 + x * .02) * 1.2 + noise.noise(x * .035, z * .035, 0) * 3 + noise.noise(x * .15, z * .15, 7) * .5

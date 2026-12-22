@@ -36,3 +36,5 @@ export const LEVELS: Level[] = [
   { name: 'Déconstruction', hint: 'Chaque drone touché retire une couche du morceau', tol: 15, strip: true, spin: .15, decoy: true, layout: ring(12, [3, 5.5], MIXED_HEIGHTS) },
 ];
 export const HITS_PER_LEVEL = 5;
+// Where the totem of the nth hit stands around the player; halves fall between two totems.
+export const bearing = (n: number) => (n - (HITS_PER_LEVEL - 1) / 2) * 2 * Math.PI / HITS_PER_LEVEL + .32;

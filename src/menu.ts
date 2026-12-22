@@ -39,8 +39,6 @@ $('back').onclick = $('quit').onclick = toMenu;
 renderer.xr.addEventListener('sessionstart', () => { setQuality(true); renderer.xr.getSession()!.updateTargetFrameRate?.(72)?.catch(() => {}); refresh(); });
 renderer.xr.addEventListener('sessionend', () => { setQuality(coarse); cam.position.set(0, 1.6, 0); cam.rotation.set(0, 0, 0); toMenu(); });
 
-$<HTMLImageElement>('title').src = 'intro/logo.webp';
-document.querySelectorAll<HTMLImageElement>('.master img').forEach(img => img.src = `intro/${img.dataset.src}.webp`);
 $('dots').innerHTML = '<i></i>'.repeat(HITS_PER_LEVEL);
 buildCubes(LEVELS[0].layout); setWorld(WORLDS[0]);
 toMenu();

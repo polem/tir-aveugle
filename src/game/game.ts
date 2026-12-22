@@ -10,14 +10,13 @@ import { announce, clockCtx, clockTex, panelCtx, panelTex, plate, text } from '.
 import { cap, photosOf } from '../render/surfaces';
 import { SUN, sunLight } from '../render/lighting';
 import { plantTotems } from '../render/totems';
-import { VIEW_LIGHTS, copperMat, darkMat, gunMat, spentMat, viewBounce, viewSun } from './weapon';
+import { VIEW_LIGHTS, spentMat, viewBounce, viewSun, weaponMetals } from './weapon';
 import { paintPlanet, planet, stars, sun } from '../render/celestial';
 import { backdrop, dress, ground, land, pad, pebbles, rockMat, skin, skyBounce } from '../render/land';
 import { paintClouds, paintSky } from '../render/sky';
-import { GLOW, SCENERY, noGlow } from '../render/scenery';
+import { SCENERY, cracks, noGlow } from '../render/scenery';
 import { WORLDS, type World } from '../config/worlds';
 import { sfx } from '../audio/bank';
-import { ac } from '../audio/engine';
 import { enableGyro } from '../input/gyro';
 
 export let firstLevel = 0, decoy = 1, levelStart = 0, results: (Best & { record: boolean })[] = [];
@@ -107,7 +106,7 @@ export function setWorld(next: World) {
   stars.geometry.setDrawRange(0, starCount); stars.material.size = starSize; stars.material.color.set(starColor);
   land.scale.y = state.world.relief; ground.material.roughness = state.world.roughness;
   pebbles.material.color.set(state.world.rock); rockMat.roughness = state.world.rockRoughness; pad.material.color.set(state.world.pad);
-  [hullMat, gunMat, darkMat, copperMat, spentMat].forEach(metal => metal.envMap = state.world.envMap!);
+  [hullMat, spentMat, ...weaponMetals].forEach(metal => metal.envMap = state.world.envMap!);
   paintSky(state.world.sky); paintClouds(state.world.clouds); (scene.fog as THREE.FogExp2).color.set(state.world.fog[0]); (scene.fog as THREE.FogExp2).density = state.world.fog[1]; land.visible = state.world.land !== false;
   const { color = 0, level = 0 } = state.world.glow ?? {};
   ground.material.emissiveMap = state.world.glowMap ?? noGlow; ground.material.emissive.set(color); ground.material.emissiveIntensity = level;
@@ -118,7 +117,7 @@ export function setWorld(next: World) {
 function build(of: World) {
   skin(of);
   if (of.scenery) return;
-  if (of.glow) of.glowMap = GLOW[of.glow.map]();
+  if (of.glow) of.glowMap = cracks();
   backdrop.add(of.scenery = SCENERY[WORLDS.indexOf(of)](of)); of.scenery.visible = false;
 }
 // The next world is built and its shaders linked while this level is played, so that reaching it compiles nothing.
@@ -153,7 +152,6 @@ export function finishLevel() {
 
 export function switchLevel(step: number) { if (!state.finished && LEVELS[state.level + step]) startGame(state.level + step); }
 export function startGame(i: number) {
-  if (!ac) startAudio();
-  ac.resume(); results = []; firstLevel = i; state.finished = false; state.eyesLatched = false; show('play'); startLevel(i);
+  startAudio(); results = []; firstLevel = i; state.finished = false; state.eyesLatched = false; show('play'); startLevel(i);
   enableGyro(); navigator.wakeLock?.request('screen').catch(() => {});
 }

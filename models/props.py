@@ -1,4 +1,4 @@
-"""The things around them. The game faces -Z with Y up: in here that is +Y, with Z up."""
+"""Every prop. The game faces -Z with Y up: in here that is +Y, with Z up."""
 import math
 import random
 
@@ -116,7 +116,7 @@ def drone():
 
 
 def totem():
-    """The drawing of src/render/totems.ts, 260 by 620, carved 3.4 m tall. The front is -Y."""
+    """An eared column with a sleeping face, rings and a wave of sound, drawn on 260 by 620 and carved 3.4 m tall. The front is -Y."""
     scale, depth = 3.4 / 620, .72
     at = lambda x, y, lift=0: ((x - 130) * scale, -depth / 2 + lift, (620 - y) * scale)
     outlines = [[(64, 10), (112, 74), (148, 74), (196, 10), (222, 120), (214, 292), (46, 292), (38, 120)], [(56, 302), (204, 302), (226, 312), (222, 436), (208, 446), (52, 446), (38, 436), (34, 312)], [(24, 456), (236, 456), (244, 640), (16, 640)]]
@@ -142,7 +142,7 @@ def totem():
     bake(cutter, ('REMESH', {'mode': 'VOXEL', 'voxel_size': .016}), ('DECIMATE', {'ratio': .35}))
     bake(stone, ('BOOLEAN', {'operation': 'DIFFERENCE', 'object': cutter, 'solver': 'EXACT', 'use_self': True}))
     bpy.data.objects.remove(cutter)
-    bake(stone, ('DECIMATE', {'ratio': min(1, 9000 / sum(len(p.vertices) - 2 for p in stone.data.polygons))}))
+    thin(stone, 9000)
     crisp(paint(stone, STEEL), 40)
     stone.name = stone.data.name = 'totem_stone'
     glow = carve(.02, .035)
@@ -196,7 +196,7 @@ def arches():
                 a = math.pi * k / 12
                 rough((math.cos(a) * 2.6, 0, 3.4 + math.sin(a) * 2.6), (1.0, dice.uniform(1.0, 1.16), .72 if k != 6 else .9), (0, -a, 0))
         whole = join(blocks, name)
-        bake(whole, ('DECIMATE', {'ratio': min(1, 3600 / sum(len(p.vertices) - 2 for p in whole.data.polygons))}))
+        thin(whole, 3600)
         result.append(crisp(whole, 50))
     return result
 
@@ -225,7 +225,7 @@ def pagoda():
             corner = abs(2 * along - 1) ** 3
             p = Vector(((2 * along - 1) * reach * (1 + .05 * corner * v), -reach * (1 + .05 * corner * v), z + 3.15 - 1.15 * v ** .62 + .42 * corner * v ** 3))
             return Matrix.Rotation(side * math.pi / 2, 4, 'Z') @ p
-        parts.append(grid(slope, 32, 5, lambda p: rgb(tile), .16, True))
+        parts.append(grid(slope, 32, 5, tile, .16, True))
     parts.append(lathe([(.5, 15.9), (.36, 16.2), (.12, 16.4), *[(r, 16.6 + k * .32 + d) for k in range(7) for r, d in ((.08, 0), (.3 - k * .02, .06), (.3 - k * .02, .12), (.08, .18))], (.1, 19.1), (.22, 19.4), (.1, 19.7), (0, 20)], 'C89038', 12))
     return [crisp(join(parts, 'pagoda')), join(lights, 'pagoda_light')]
 

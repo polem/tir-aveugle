@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { bumpMaps, canvasTexture } from './textures';
 import { lean, renderer } from './renderer';
 import { tint } from './scratch';
-import type { Part, RockMaterial, Surface, World } from '../config/worlds';
+import type { Part, Surface, World } from '../config/worlds';
 
 export const grain = canvasTexture(256, 256, ctx => {
   ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, 256, 256);
@@ -48,7 +48,7 @@ export const photo = (slug: string, kind: string) => photos[slug + kind] ??= new
 export const PARTS: Record<Part, string[]> = lean ? { soil: ['diff'], stone: ['diff'], deck: ['diff', 'nor_gl'] } : { soil: ['diff', 'nor_gl', 'arm'], stone: ['diff', 'nor_gl'], deck: ['diff', 'nor_gl', 'arm'] };
 export const photosOf = (world: World | undefined) => Object.values(world?.skin ?? {}).flatMap(part => part === PLAIN ? [] : [part.map, part.normalMap, part.arm]);
 
-// World-space triplanar mapping for meshes without usable UVs: rocks, crags and vaults share one texel density whatever their scale.
+// World-space triplanar mapping for meshes without usable UVs: rocks and crags share one texel density whatever their scale.
 // The tile size is a uniform, so materials that differ only by it share one program.
 export const cap = { color: { value: new THREE.Color() }, amount: { value: 0 } };
 export function triplanar<M extends THREE.Material>(material: M, size: number) {
@@ -81,4 +81,4 @@ export function triplanar<M extends THREE.Material>(material: M, size: number) {
   };
   material.customProgramCacheKey = () => 'triplanar'; return material;
 }
-export const rocky = <M extends RockMaterial>(world: World, material: M, size = world.stone[1]) => { (world.stones ??= []).push([material, material.color.clone()]); return triplanar(material, size); };
+export const rocky = (world: World, material: THREE.MeshStandardMaterial, size = world.stone[1]) => { (world.stones ??= []).push([material, material.color.clone()]); return triplanar(material, size); };

@@ -60,9 +60,8 @@ Promise.all(PARTS.deck.map(kind => photo('metal_plate_02', kind))).then(maps => 
   }
 }, () => {});
 export const spentMat = new THREE.MeshStandardMaterial({ envMap, color: 0x3a3d44, metalness: .8, roughness: .4, emissive: 0xff5a1f, emissiveIntensity: .5 });
-const tube = (radius: number, length: number, x: number, y: number, z: number) => new THREE.CylinderGeometry(radius, radius, length, 12).rotateX(Math.PI / 2).translate(x, y, z);
-const cellGeo = tube(.018, .09, 0, 0, 0);
-export const copperMat = new THREE.MeshStandardMaterial({ envMap, color: 0x9a4f2c, metalness: .85, roughness: .42, normalMap: armor.normal, normalScale: new THREE.Vector2(.25, .25) });
+const cellGeo = new THREE.CylinderGeometry(.018, .018, .09, 12).rotateX(Math.PI / 2);
+export const copperMat = new THREE.MeshStandardMaterial({ envMap, color: 0x9a4f2c, metalness: .85, roughness: .42, normalMap: armor.normal, normalScale: new THREE.Vector2(.25, .25) }), weaponMetals = [gunMat, darkMat, copperMat];
 const gloveMat = new THREE.MeshStandardMaterial({ color: 0x5c3424, roughness: .85 }), furMat = new THREE.MeshStandardMaterial({ color: 0xf08a34, roughness: 1 }), sleeveMat = new THREE.MeshStandardMaterial({ color: 0xc89058, roughness: 1 });
 // Onpa's blaster in his gloved hand, pointing down -z with the grip at the origin: a steel breech, a glowing glass chamber,
 // a copper barrel ending in a ring of light, and an energy cell under it.

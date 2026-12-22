@@ -8,6 +8,7 @@ import { randFloat, smooth } from '../util';
 import { noise, terrain } from './terrain';
 import { tint, w } from './scratch';
 import { bumpMaps, canvasTexture, sprite } from './textures';
+import { HITS_PER_LEVEL, bearing } from '../config/levels';
 import { ANISOTROPY, grain, regolith, rocky, white } from './surfaces';
 import { planetTex, stars } from './celestial';
 import type { World } from '../config/worlds';
@@ -41,10 +42,10 @@ function motes(count: number, radius: number, tall: number, opts: THREE.PointsMa
 }
 const around = (o: THREE.Object3D, min: number, max: number) => { const a = Math.random() * 7, r = randFloat(min, max); o.position.set(Math.sin(a) * r, 0, Math.cos(a) * r); };
 const settle = (o: THREE.Object3D, world: World, sink: number) => o.position.y = terrain(o.position.x, o.position.z) * world.relief - sink;
-function crag(sides: number, top: number, seed: number, wobble: number) {
+function crag(sides: number, top: number, seed: number) {
   const geo = new THREE.CylinderGeometry(top, 1, 1, sides, 5).translate(0, .5, 0), pos = geo.attributes.position;
   for (let i = 0; i < pos.count; i++) {
-    w.fromBufferAttribute(pos, i); const k = 1 + noise.noise(w.x * 1.7 + seed, w.y * 3, w.z * 1.7) * wobble;
+    w.fromBufferAttribute(pos, i); const k = 1 + noise.noise(w.x * 1.7 + seed, w.y * 3, w.z * 1.7) * .4;
     pos.setXYZ(i, w.x * k, w.y, w.z * k);
   }
   return geo;
@@ -66,12 +67,10 @@ function tiled(paths: [x: number, y: number][][], strokes: [width: number, style
   });
   map.wrapS = map.wrapT = THREE.RepeatWrapping; map.repeat.setScalar(repeat); map.anisotropy = 4; return map;
 }
-export const GLOW = {
-  cracks: () => tiled([...Array(60)].map(() => {
+export const cracks = () => tiled([...Array(60)].map(() => {
     let x = Math.random() * 512, y = Math.random() * 512, a = Math.random() * 7;
     return [...Array(14)].map(() => [x += Math.cos(a += randFloat(-.8, .8)) * 22, y += Math.sin(a) * 22]);
-  }), [[9, 'rgba(255,255,255,.2)'], [2.5, '#fff']], 10),
-};
+}), [[9, 'rgba(255,255,255,.2)'], [2.5, '#fff']], 10);
 export const noGlow = canvasTexture(1, 1);
 ground.material.emissiveMap = noGlow;
 
@@ -111,11 +110,9 @@ function leafy(map: THREE.Texture, wind: string) {
 const SWAY = 'transformed.xz += vec2(sin(time * 1.1 + instanceMatrix[3].x + position.y), cos(time * .8 + instanceMatrix[3].z + position.x)) * .035 * position.y * .4;';
 const BLOW = 'transformed.x += sin(time * 1.6 + instanceMatrix[3].x * .6 + instanceMatrix[3].z * .4) * position.y * .22;';
 
-const card = (width: number, tall: number, at: THREE.Vector3, facing: THREE.Vector3) => {
-  const geo = new THREE.PlaneGeometry(width, tall).rotateZ(Math.random() * 7).rotateX(randFloat(-1, 1)).rotateY(Math.random() * 7).translate(at.x, at.y, at.z), normals = geo.attributes.normal;
-  for (let i = 0; i < 4; i++) normals.setXYZ(i, facing.x, facing.y, facing.z);
-  return geo;
-};
+const facing = (geo: THREE.BufferGeometry, x: number, y: number, z: number) => { for (let i = 0; i < 4; i++) geo.attributes.normal.setXYZ(i, x, y, z); return geo; };
+const card = (width: number, tall: number, at: THREE.Vector3, out: THREE.Vector3) =>
+  facing(new THREE.PlaneGeometry(width, tall).rotateZ(Math.random() * 7).rotateX(randFloat(-1, 1)).rotateY(Math.random() * 7).translate(at.x, at.y, at.z), out.x, out.y, out.z);
 function crown(count: number, center: THREE.Vector3, reach: THREE.Vector3, size: number) {
   return [...Array(count)].map(() => {
     const out = new THREE.Vector3().randomDirection().multiplyScalar(randFloat(.55, 1)), at = out.clone().multiply(reach).add(center); out.y += .35;
@@ -136,26 +133,28 @@ const TREES = {
   pine: () => ({
     wood: pole([0, -.4, 0], [0, 7, 0], .22, .03),
     leaves: mergeGeometries([...Array(10)].flatMap((_, tier) => { const y = 1.1 + tier * .62, reach = 2.1 * (1 - tier / 10.8), count = 8 - (tier >> 2); return [...Array(count)].flatMap((_, k) => [-.65, .65].map(tilt => {
-      const a = k * Math.PI * 2 / count + tier * .8, geo = new THREE.PlaneGeometry(reach, reach * .62 + .25).translate(reach / 2, 0, 0).rotateX(-Math.PI / 2 + tilt).rotateZ(-.32).rotateY(a).translate(0, y + .35, 0), normals = geo.attributes.normal;
-      for (let i = 0; i < 4; i++) normals.setXYZ(i, Math.cos(a) * .75, .65, -Math.sin(a) * .75);
-      return geo;
+      const a = k * Math.PI * 2 / count + tier * .8;
+      return facing(new THREE.PlaneGeometry(reach, reach * .62 + .25).translate(reach / 2, 0, 0).rotateX(-Math.PI / 2 + tilt).rotateZ(-.32).rotateY(a).translate(0, y + .35, 0), Math.cos(a) * .75, .65, -Math.sin(a) * .75);
     })); })), map: needleCard,
   }),
   bamboo: () => ({
-    wood: mergeGeometries([...Array(9)].flatMap((_, i) => [new THREE.CylinderGeometry(.052, .055, 1, 7, 1, true).translate(0, i + .3, 0), new THREE.CylinderGeometry(.066, .066, .045, 7).translate(0, i + .8, 0)])),
+    wood: mergeGeometries([...Array(9)].flatMap((_, i) => [new THREE.CylinderGeometry(.052, .055, 1, 5, 1, true).translate(0, i + .3, 0), new THREE.CylinderGeometry(.066, .066, .045, 5, 1, true).translate(0, i + .8, 0)])),
     leaves: mergeGeometries([...Array(13)].map((_, i) => { const a = i * 2.4, y = 4.2 + i * .42, out = at(Math.cos(a) * .8, .5, Math.sin(a) * .8); return card(1.9, 1.5, at(Math.cos(a) * .55, y, Math.sin(a) * .55), out.normalize()); })), map: bambooCard,
   }),
 };
 type Spot = [x: number, z: number, size: number];
 const spread = (count: number, min: number, max: number, small: number, big: number): Spot[] => [...Array(count)].map(() => { around(rock, min, max); return [rock.position.x, rock.position.z, randFloat(small, big)]; });
+const plant = (world: World, spots: Spot[], turn = (i: number) => Math.atan2(spots[i][0], spots[i][1]), sink = 0) => (o: THREE.Object3D, i: number) => {
+  const [x, z, size] = spots[i]; o.position.set(x, 0, z); settle(o, world, sink); o.scale.setScalar(size); o.rotation.y = turn(i);
+};
 function grove(world: World, kind: keyof typeof TREES, spots: Spot[], bark: number, greens: number[]) {
   const { wood, leaves, map } = TREES[kind](), turns = spots.map(() => Math.random() * 7);
-  const pose = (o: THREE.Object3D, i: number) => { const [x, z, size] = spots[i]; o.position.set(x, 0, z); settle(o, world, 0); o.scale.setScalar(size); o.rotation.y = turns[i]; };
+  const pose = plant(world, spots, i => turns[i]);
   const stems = instances(wood, new THREE.MeshLambertMaterial({ color: bark }), spots.length, pose), tops = instances(leaves, leafy(map, SWAY), spots.length, (o, i) => { pose(o, i); return tint.set(greens[i % greens.length]).multiplyScalar(randFloat(.8, 1.15)); });
   stems.castShadow = tops.castShadow = tops.receiveShadow = true;
   return [stems, tops];
 }
-const tuft = mergeGeometries([0, 1, 2].map(i => { const geo = new THREE.PlaneGeometry(1, 1).translate(0, .5, 0).rotateY(i * Math.PI / 3), normals = geo.attributes.normal; for (let k = 0; k < 4; k++) normals.setXYZ(k, 0, 1, 0); return geo; }));
+const tuft = mergeGeometries([0, 1, 2].map(i => facing(new THREE.PlaneGeometry(1, 1).translate(0, .5, 0).rotateY(i * Math.PI / 3), 0, 1, 0)));
 // Short where the low drones hover, taller beyond.
 const meadow = (world: World, count: number, greens: number[], tall = .8, clear = 1.8) => instances(tuft, leafy(grassCard, BLOW), count, (o, i) => {
   const a = Math.random() * 7, r = clear + Math.random() ** 1.3 * 30; o.position.set(Math.sin(a) * r, 0, Math.cos(a) * r); settle(o, world, .03);
@@ -164,8 +163,9 @@ const meadow = (world: World, count: number, greens: number[], tall = .8, clear 
 const flowers = (world: World, count: number, colors: number[]) => instances(new THREE.IcosahedronGeometry(1, 0), new THREE.MeshLambertMaterial(), count, (o, i) => {
   around(o, 4, 26); settle(o, world, -randFloat(.12, .4)); o.scale.setScalar(randFloat(.02, .04)); return tint.set(colors[i % colors.length]);
 });
+const stone = (world: World, look?: THREE.MeshStandardMaterialParameters, size?: number) => rocky(world, new THREE.MeshStandardMaterial({ color: world.rock, roughness: 1, ...look }), size);
 const cliffs = (world: World, count: number, min: number, max: number, wide: [number, number], tall: [number, number], top = .75) => {
-  const mesh = instances(crag(11, top, 3, .4), rocky(world, new THREE.MeshStandardMaterial({ color: world.rock, roughness: 1, flatShading: true })), count, o => {
+  const mesh = instances(crag(11, top, 3), stone(world, { flatShading: true }), count, o => {
     around(o, min, max); settle(o, world, 1.5); const size = randFloat(...wide); o.scale.set(size, randFloat(...tall), size * randFloat(.7, 1.3)); o.rotation.y = Math.random() * 7; return tint.setScalar(randFloat(.75, 1.05));
   });
   mesh.castShadow = true; return mesh;
@@ -176,7 +176,8 @@ const mist = (count: number, color: number, opacity: number) => billboards(puff,
 
 // The lights are apart from their lanterns and towers so that they can glow.
 const LANTERN = model('lantern_stone'), LIGHT = model('lantern_light'), TORII = model('torii'), flame = new THREE.MeshBasicMaterial({ color: 0xffa040, toneMapped: false });
-const painted = () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .6, side: THREE.DoubleSide });
+const painted = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .6, side: THREE.DoubleSide });
+const lanterns = (world: World, spots: Spot[]) => [instances(LANTERN, stone(world, {}, 2), spots.length, plant(world, spots), false), instances(LIGHT, flame, spots.length, plant(world, spots), false)];
 
 export const SCENERY: ((world: World) => THREE.Object3D)[] = [
   // The clearing: a ring of broad trees, grass, fireflies.
@@ -198,9 +199,8 @@ export const SCENERY: ((world: World) => THREE.Object3D)[] = [
       ctx.fillStyle = across; ctx.fillRect(0, 0, 64, 256); ctx.globalCompositeOperation = 'destination-in'; ctx.fillStyle = down; ctx.fillRect(0, 0, 64, 256);
     });
     const rays = billboards(shaft, 9, { color: 0xfff0b8, blending: THREE.AdditiveBlending, toneMapped: false, fog: false }, o => { around(o, 12, 30); o.position.y = 9; o.scale.set(randFloat(2, 5), 20, 1); }), banks = mist(12, 0xf0f4d4, .5);
-    const lanterns = spread(7, 13, 20, 1, 1.2), stand = (o: THREE.Object3D, i: number) => { const [x, z, size] = lanterns[i]; o.position.set(x, 0, z); settle(o, world, 0); o.scale.setScalar(size); };
     const group = new THREE.Group().add(...grove(world, 'bamboo', canes, 0x8ca048, [0x8cac3c, 0x74983c, 0xa8bc50]), meadow(world, 5000, [0x7c8c3c, 0x94983c], .6), rays, banks,
-      instances(LANTERN, rocky(world, new THREE.MeshStandardMaterial({ color: world.rock, roughness: 1 }), 2), 7, stand, false), instances(LIGHT, flame, 7, stand, false), falling(70, 0xb8c450, .11));
+      ...lanterns(world, spread(7, 13, 20, 1, 1.2)), falling(70, 0xb8c450, .11));
     group.userData.animate = (t: number) => { banks.rotation.y = t * .012; rays.material.opacity = .16 + .05 * Math.sin(t * .6); }; return group;
   },
   // The pass: snow-laden pines under high peaks.
@@ -209,9 +209,9 @@ export const SCENERY: ((world: World) => THREE.Object3D)[] = [
     motes(420, 26, 13, { size: .07, color: 0xffffff, opacity: .85 }, 'transformed.y = mod(position.y - time * .7, 13.); transformed.x += sin(time * .5 + position.y) * .6;')),
   // The ruins: broken arches in the flowers.
   world => {
-    const stone = rocky(world, new THREE.MeshStandardMaterial({ color: world.rock, roughness: 1, flatShading: true }));
+    const worn = stone(world, { flatShading: true });
     const place = (min: number, max: number, small: number, big: number) => (o: THREE.Object3D) => { around(o, min, max); settle(o, world, .3); o.scale.setScalar(randFloat(small, big)); o.lookAt(0, o.position.y, 0); o.rotation.y += randFloat(-.5, .5); return tint.setScalar(randFloat(.8, 1.1)); };
-    const arches = instances(model('arch'), stone, 9, place(15, 44, .9, 1.7), false), broken = instances(model('arch_broken'), stone, 10, place(14, 50, .8, 1.6), false), blocks = instances(new THREE.BoxGeometry(1, .7, .8), stone, 40, o => { around(o, 9, 34); settle(o, world, 0); o.scale.setScalar(randFloat(.4, 1)); o.rotation.set(randFloat(-.4, .4), Math.random() * 7, randFloat(-.4, .4)); });
+    const arches = instances(model('arch'), worn, 9, place(15, 44, .9, 1.7), false), broken = instances(model('arch_broken'), worn, 10, place(14, 50, .8, 1.6), false), blocks = instances(new THREE.BoxGeometry(1, .7, .8), worn, 40, o => { around(o, 9, 34); settle(o, world, 0); o.scale.setScalar(randFloat(.4, 1)); o.rotation.set(randFloat(-.4, .4), Math.random() * 7, randFloat(-.4, .4)); });
     [arches, broken, blocks].forEach(mesh => mesh.castShadow = mesh.receiveShadow = true);
     return new THREE.Group().add(arches, broken, blocks, cliffs(world, 10, 80, 140, [14, 28], [18, 46]), ...grove(world, 'broad', [...spread(12, 16, 26, .9, 1.4), ...spread(40, 28, 75, 1.2, 2.1)], 0x5c4450, [0xd878a0, 0xe89c94, 0xb8689c, 0x8c8c4c]),
       meadow(world, 5500, [0x8c8c54, 0x747c4c, 0xa8885c]), flowers(world, 420, [0xc878e8, 0xff90b8, 0xfff0d0]), falling(110, 0xffb0c8, .12), fireflies(50, 0xffc070));
@@ -226,35 +226,32 @@ export const SCENERY: ((world: World) => THREE.Object3D)[] = [
     swell.repeat.setScalar(110); swell.anisotropy = ANISOTROPY;
     const water = new THREE.Mesh(new THREE.CircleGeometry(395, 48).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x0a1428, roughness: .35, normalMap: swell, transparent: true, opacity: .62 }));
     water.receiveShadow = true; water.renderOrder = -1;
-    // In pairs, each followed by its reflection.
-    const mirrored = (geo: THREE.BufferGeometry, material: THREE.Material, spots: Spot[], turn: (i: number) => number, tall = () => 1) => {
-      const heights = spots.map(tall), mesh = instances(geo, material, spots.length * 2, (o, i) => { const [x, z, size] = spots[i >> 1]; o.position.set(x, 0, z); o.rotation.y = turn(i >> 1); o.scale.set(size, size * heights[i >> 1] * (i & 1 ? -1 : 1), size); }, false);
-      mesh.castShadow = true; return mesh;
+    const mirrored = (geo: THREE.BufferGeometry, material: THREE.Material, spots: Spot[], turn = (_: number) => 0, tall = () => 1) => {
+      const heights = spots.map(tall), side = (up: 1 | -1) => instances(geo, material, spots.length, (o, i) => { const [x, z, size] = spots[i]; o.position.set(x, 0, z); o.rotation.y = turn(i); o.scale.set(size, size * heights[i] * up, size); }, false);
+      const standing = side(1); standing.castShadow = true; return new THREE.Group().add(standing, side(-1));
     };
-    const facing = (spots: Spot[]) => (i: number) => Math.atan2(spots[i][0], spots[i][1]);
     // Avenues of gates leave the player in five directions, between the totems.
-    const gates = [0, 1, 2, 3, 4].flatMap(k => [0, 1, 2, 3].map((n): Spot => { const a = (k - 1.5) * 2 * Math.PI / 5 + .32, r = 17 + n * 9; return [Math.sin(a) * r, -Math.cos(a) * r, 1.15 + n * .1]; }));
+    const gates = [...Array(HITS_PER_LEVEL)].flatMap((_, k) => [0, 1, 2, 3].map((n): Spot => { const a = bearing(k + .5), r = 17 + n * 9; return [Math.sin(a) * r, -Math.cos(a) * r, 1.15 + n * .1]; }));
     const lamps = spread(26, 9, 34, .8, 1.1), floats = spread(60, 7, 60, .5, 1), hills = spread(18, 130, 200, 26, 52);
-    const hill = rocky(world, new THREE.MeshStandardMaterial({ color: world.rock, roughness: 1, flatShading: true, side: THREE.DoubleSide }), 20);
+    const hill = stone(world, { flatShading: true, side: THREE.DoubleSide }, 20);
     const moon = sprite(planetTex, { depthWrite: false }), sunk = new THREE.Points(stars.geometry, stars.material), body = world.body!;
     moon.position.set(body.at[0], -body.at[1], body.at[2]); moon.scale.set(body.size, -body.size, 1); moon.material.side = THREE.DoubleSide; moon.renderOrder = -2; sunk.scale.y = -1;
-    const drift = mirrored(new THREE.CylinderGeometry(.2, .24, .3, 6).translate(0, .16, 0), flame, floats, () => 0);
-    const group = new THREE.Group().add(water, mirrored(TORII, painted(), gates, facing(gates)), mirrored(LANTERN, new THREE.MeshStandardMaterial({ color: 0x8088a0, roughness: 1, side: THREE.DoubleSide }), lamps, () => 0), mirrored(LIGHT, flame, lamps, () => 0), drift,
-      mirrored(crag(9, .1, 8, .4), hill, hills, i => i, () => randFloat(.7, 1.3)), moon, sunk, fireflies(80, 0xffc080));
+    const drift = mirrored(new THREE.CylinderGeometry(.2, .24, .3, 6).translate(0, .16, 0), flame, floats);
+    const group = new THREE.Group().add(water, mirrored(TORII, painted, gates, i => Math.atan2(gates[i][0], gates[i][1])), mirrored(LANTERN, new THREE.MeshStandardMaterial({ color: 0x8088a0, roughness: 1, side: THREE.DoubleSide }), lamps), mirrored(LIGHT, flame, lamps), drift,
+      mirrored(crag(9, .1, 8), hill, hills, i => i, () => randFloat(.7, 1.3)), moon, sunk, fireflies(80, 0xffc080));
     group.userData.animate = (t: number) => { swell.offset.set(t * .006, t * .004); drift.rotation.y = t * .004; }; return group;
   },
   // The sanctuary: a stone court among maples, pagodas against the burning sky.
   world => {
     const slabs = new THREE.CircleGeometry(8.6, 64).rotateX(-Math.PI / 2), uv = slabs.attributes.uv;
     for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 17.2 / world.deck![1], uv.getY(i) * 17.2 / world.deck![1]);
-    const court = new THREE.Mesh(slabs, world.deckMat = new THREE.MeshStandardMaterial({ roughness: 1, map: grain, normalMap: regolith, roughnessMap: white, metalnessMap: white, aoMap: white, metalness: 0 }));
+    const court = new THREE.Mesh(slabs, world.deckMat = new THREE.MeshStandardMaterial({ roughness: 1, map: grain, normalMap: regolith, roughnessMap: white, aoMap: white }));
     court.position.y = .005; court.receiveShadow = true;
     const rim = new THREE.Mesh(new THREE.RingGeometry(8.35, 8.6, 96).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xc0341c, roughness: .55 })); rim.position.y = .012; rim.receiveShadow = true;
-    const towers: Spot[] = [[-26, -44, 1.3], [38, -40, 1.7], [-48, 22, 1.5], [30, 44, 1.2]], raise = (o: THREE.Object3D, i: number) => { const [x, z, size] = towers[i]; o.position.set(x, 0, z); settle(o, world, .6); o.scale.setScalar(size); o.rotation.y = Math.atan2(x, z); };
-    const gates = [0, 1, 2, 3, 4].map((k): Spot => { const a = (k - 1.5) * 2 * Math.PI / 5 + .32; return [Math.sin(a) * 15, -Math.cos(a) * 15, 1.2]; }), lamps = [...Array(10)].map((_, i): Spot => { const a = i * Math.PI / 5 + .1; return [Math.sin(a) * 9.4, Math.cos(a) * 9.4, .9]; });
-    const stand = (spots: Spot[]) => (o: THREE.Object3D, i: number) => { const [x, z, size] = spots[i]; o.position.set(x, 0, z); settle(o, world, 0); o.scale.setScalar(size); o.rotation.y = Math.atan2(x, z); };
-    const torii = instances(TORII, painted(), 5, stand(gates), false), posts = instances(LANTERN, rocky(world, new THREE.MeshStandardMaterial({ color: world.rock, roughness: 1 }), 2), 10, stand(lamps), false); torii.castShadow = posts.castShadow = true;
-    return new THREE.Group().add(court, rim, torii, posts, instances(LIGHT, flame, 10, stand(lamps), false), instances(model('pagoda'), painted(), 4, raise, false), instances(model('pagoda_light'), flame, 4, raise, false),
+    const towers: Spot[] = [[-26, -44, 1.3], [38, -40, 1.7], [-48, 22, 1.5], [30, 44, 1.2]], raise = plant(world, towers, undefined, .6);
+    const gates = [...Array(HITS_PER_LEVEL)].map((_, k): Spot => { const a = bearing(k + .5); return [Math.sin(a) * 15, -Math.cos(a) * 15, 1.2]; }), lamps = [...Array(10)].map((_, i): Spot => { const a = i * Math.PI / 5 + .1; return [Math.sin(a) * 9.4, Math.cos(a) * 9.4, .9]; });
+    const torii = instances(TORII, painted, gates.length, plant(world, gates), false), [posts, lights] = lanterns(world, lamps); torii.castShadow = posts.castShadow = true;
+    return new THREE.Group().add(court, rim, torii, posts, lights, instances(model('pagoda'), painted, towers.length, raise, false), instances(model('pagoda_light'), flame, towers.length, raise, false),
       cliffs(world, 12, 90, 150, [18, 36], [24, 60], .3), ...grove(world, 'broad', [...spread(18, 16, 26, .8, 1.3), ...spread(56, 26, 75, 1, 2)], 0x3c2824, [0xe0481c, 0xc8301c, 0xf08024, 0xb02420]), meadow(world, 2600, [0xa86c34, 0x8c5030], .6, 9), falling(200, 0xf0581c, .14), fireflies(40, 0xff9040));
   },
 ];

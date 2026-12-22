@@ -29,5 +29,4 @@ export function paintSky(stops: World['sky']) {
   const ctx = skyTex.image.getContext('2d')!, g = ctx.createLinearGradient(0, 0, 0, 256);
   stops.forEach(stop => g.addColorStop(...stop)); ctx.fillStyle = g; ctx.fillRect(0, 0, 2, 256); skyTex.needsUpdate = true;
 }
-// The fog object stays for airless worlds too, at zero density: adding or removing it would recompile every material.
 scene.fog = new THREE.FogExp2(0xffffff); backdrop.add(sky);

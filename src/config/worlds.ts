@@ -3,11 +3,10 @@ import type * as THREE from 'three';
 type Vec3 = [x: number, y: number, z: number];
 export type SkyKind = 'cumulus' | 'overcast';
 /** A planet seen in the sky. */
-export interface Body { at: Vec3; size: number; bands: string[]; rings?: string; clouds?: string; daylit?: boolean }
+export interface Body { at: Vec3; size: number; bands: string[] }
 /** A photo-scanned surface, or the procedural stand-in; gain balances the map's mean colour against the world's palette. */
 export interface Surface { map: THREE.Texture; normalMap?: THREE.Texture; arm: THREE.Texture; gain: THREE.Color }
 export type Part = 'soil' | 'stone' | 'deck';
-export type RockMaterial = THREE.MeshStandardMaterial | THREE.MeshLambertMaterial;
 
 export interface World {
   land?: false;
@@ -28,7 +27,7 @@ export interface World {
   sky: [stop: number, color: string][];
   fog: [color: number, density: number];
   clouds: [kind: SkyKind, color: string, cover: number, turn: number];
-  glow?: { map: 'cracks'; color: number; level: number };
+  glow?: { color: number; level: number };
   sun: { color: number; intensity: number; dir: Vec3; size: number };
   body?: Body;
   /** What settles on the upward faces of the stone: moss, snow or fallen leaves. */
@@ -38,7 +37,7 @@ export interface World {
   envMap?: THREE.Texture;
   lit?: Uint8Array;
   skin?: Record<Part, Surface>;
-  stones?: [RockMaterial, THREE.Color][];
+  stones?: [THREE.MeshStandardMaterial, THREE.Color][];
   deckMat?: THREE.MeshStandardMaterial;
   glowMap?: THREE.Texture;
   scenery?: THREE.Object3D;
@@ -77,6 +76,6 @@ export const WORLDS: World[] = [
     body: { at: [-60, 95, -230], size: 110, bands: ['#eef0f8', '#dfe4f0', '#f4f5fa', '#d4daea', '#e8ecf5', '#dae0ee', '#f0f2f8', '#e0e5f0'] } },
   // The sanctuary in autumn, under a burning sky.
   { ground: [0x74482c, 0x4a2c22, 0xa8602c], soil: ['gravelly_sand', 3], stone: ['dark_rock_02', 4], deck: ['damaged_concrete_floor', 3], exposure: 1.2, roughness: 1, rock: 0x6c5c58, rockRoughness: .9, pad: 0xff9f38, dust: 0xa86c48, bounce: [0x8c3c20, 2.8], ambient: 0x70406c, relief: .5, cap: [0xa8481c, .7], stars: [300, 1.5, 0xffd8c0],
-    sky: [[0, '#160818'], [.28, '#4c1430'], [.43, '#b83424'], [.5, '#ff9440'], [.51, '#5c2418'], [1, '#2a100c']], fog: [0x8c3c24, .008], clouds: ['overcast', '#5c1c24', .6, .3], glow: { map: 'cracks', color: 0xff7a1c, level: .7 },
+    sky: [[0, '#160818'], [.28, '#4c1430'], [.43, '#b83424'], [.5, '#ff9440'], [.51, '#5c2418'], [1, '#2a100c']], fog: [0x8c3c24, .008], clouds: ['overcast', '#5c1c24', .6, .3], glow: { color: 0xff7a1c, level: .7 },
     sun: { color: 0xff9050, intensity: 8, dir: [.2, .3, -.9], size: 80 } },
 ];
