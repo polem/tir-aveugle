@@ -54,9 +54,9 @@ L'ingé son reçoit **les morceaux en MIDI et deux plugins qui contiennent les v
 
 ## Quelles règles suivre dans le MIDI ? {#regles}
 
-- Garder les noms de piste. Un nom inconnu empêche toute la musique de démarrer.
+- Garder les noms de piste. Le build refuse un fichier dont une piste a un nom inconnu.
 - Rester sur 64 mesures. Le jeu ne lit pas la suite.
-- Garder le tempo dans le fichier exporté : le jeu en a besoin.
+- Garder le tempo dans le fichier exporté. Sans lui, le jeu joue à 120 BPM.
 - Laisser la piste `target` régulière. C'est le rythme que le joueur entend depuis le drone.
 - Ajouter des notes à `sub`, `seq`, `ost` ou aux nappes ne s'entend que dans les sections où leur niveau n'est pas à zéro.
 
@@ -98,4 +98,4 @@ cmake --build build-plugins
 - [ ] Réécrire les quatre autres kicks en Faust.
 - [ ] Réécrire la basse, l'ostinato et les nappes en Faust.
 - [ ] Déplacer les filtres et les niveaux des sections dans le MIDI.
-- [ ] Contrôler les noms de piste et la durée au build.
+- [ ] Contrôler aussi la durée des morceaux au build.

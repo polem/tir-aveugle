@@ -18,8 +18,8 @@ ring = hslider("[8]metal pitch [unit:Hz]", 293, 50, 2000, 1);
 
 sinceHit = ((+(1) : *(1 - (gate > gate'))) ~ _) / ma.SR;
 opening = gate * (sinceHit < .01);
-bend = op.approach(opening * depth * 1.4 * gain, select2(opening > 0, decay, .003));
-vca = op.approach(gate * .16, select2(gate > 0, release, .002));
+bend = opening * depth * 1.4 * gain : si.smooth(ba.tau2pole(select2(opening > 0, decay, .003)));
+vca = gate * .16 : si.smooth(ba.tau2pole(select2(gate > 0, release, .002)));
 filterHz = cutoff * pow(2, bend / 1200);
 
 // Web Audio normalises the overshoot of its square and sawtooth to 1.

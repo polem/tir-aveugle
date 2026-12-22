@@ -4,15 +4,15 @@
   "type": "module",
   "packageManager": "bun@1.5.0",
   "scripts": {
-    "faust": "for sound in kick acid; do faust2wasm-ts faust/$sound.dsp public/faust/$sound -no-template; done",
+    "faust": "faust2wasm-ts faust/kick.dsp public/faust/kick -no-template && faust2wasm-ts faust/acid.dsp public/faust/acid -no-template",
     "dev": "bun --hot dev.ts",
-    "build": "tsc --noEmit && bun run faust && bun build ./index.html --outdir dist --minify && cp -R public/. dist/"
+    "build": "tsc --noEmit && bun check-tracks.ts && bun run faust && bun build ./index.html --outdir dist --minify && cp -R public/. dist/"
   },
   "dependencies": {
     "@capacitor/android": "9.2.0",
     "@capacitor/core": "9.2.0",
     "@grame/faustwasm": "0.25.1",
-    "@tonejs/midi": "2.0.28",
+    "midi-file": "1.2.4",
     "three": "0.160.0"
   },
   "devDependencies": {

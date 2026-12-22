@@ -1,16 +1,16 @@
 // The sounds written in Faust (faust/*.dsp), compiled to public/faust by `bun run faust`. The same sources make the DAW plugins.
-import { FaustMonoDspGenerator } from '@grame/faustwasm';
+import { FaustMonoDspGenerator, FaustWasmInstantiator } from '@grame/faustwasm';
 
 /** A sound's settings as its plugin exports them: the names in the .dsp file, with underscores for spaces. */
 export type Settings = Record<string, number>;
 export const loadSettings = (url: string): Promise<Settings> => fetch(url).then(r => r.json());
 
-async function load(sound: string) {
-  const [json, module] = await Promise.all([
-    fetch(`faust/${sound}/dsp-meta.json`).then(r => r.text()),
-    fetch(`faust/${sound}/dsp-module.wasm`).then(r => r.arrayBuffer()).then(bytes => WebAssembly.compile(bytes)),
-  ]);
-  return { json, module, soundfiles: {} };
+const fetchSound = (sound: string) => FaustWasmInstantiator.loadDSPFactory(`faust/${sound}/dsp-module.wasm`, `faust/${sound}/dsp-meta.json`);
+// Several tracks render the same drum: one download and one compilation serve them all.
+const sounds = new Map<string, ReturnType<typeof fetchSound>>();
+function load(sound: string) {
+  if (!sounds.has(sound)) sounds.set(sound, fetchSound(sound));
+  return sounds.get(sound)!;
 }
 
 /** One hit of a drum. */

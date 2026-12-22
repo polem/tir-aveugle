@@ -6,6 +6,3 @@ lowpass(f, q) = biquad((1 - c) / 2, 1 - c, (1 - c) / 2, 1 + alpha, -2 * c, 1 - a
 highpass(f, q) = biquad((1 + c) / 2, -1 - c, (1 + c) / 2, 1 + alpha, -2 * c, 1 - alpha) with { w = angle(f); c = cos(w); alpha = sin(w) / (2 * ba.db2linear(q)); };
 angle(f) = 2 * ma.PI * min(f, .49 * ma.SR) / ma.SR;
 shaper(drive) = max(-1) : min(1) : *(drive) : ma.tanh : /(ma.tanh(drive));
-
-// AudioParam.setTargetAtTime: an exponential approach to `target` with a time constant in seconds.
-approach(target, tau) = (_ <: _ + (target - _) * (1 - exp(-1 / (tau * ma.SR)))) ~ _;

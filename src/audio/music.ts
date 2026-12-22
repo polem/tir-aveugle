@@ -7,8 +7,8 @@ import { ac, beaconBus, out, sources } from './engine';
 import { ROOT, filter, hz, noiseBuffer, pan, shaper } from './dsp';
 import { desk } from './mixer';
 import { lean } from '../render/renderer';
-import { type Single, bank, faustKick } from './bank';
-import { type Hit, type Score, loadScore } from './score';
+import { type Single, bank, bankReady, faustKick } from './bank';
+import { type Hit, type Part, type Score, loadScore } from './score';
 import { type Settings, type Synth, loadSettings } from './faust';
 import { settings } from '../config/difficulty';
 
@@ -19,7 +19,7 @@ function beatRate() {
 }
 // The notes, their dynamics, the swing and the tempo of each track live in public/tracks/<name>.mid, one MIDI track per part (see PARTS).
 // Here is only how they sound. root: MIDI note the drones, the tube and the kick are tuned to. kick/stab: bank buffers.
-// The acid synth's settings are in <name>.acid.json, exported by its plugin (faust/plugin). A track without `kick` plays the Faust kick, set by <name>.kick.json.
+// The acid synth's settings are in <name>.acid.json, exported by its plugin (faust/plugin); its cutoff, resonance and filter decay are not read, the arrangement drives them. A track without `kick` plays the Faust kick, set by <name>.kick.json.
 // q: acid resonance scale. ring/air: drone colour (Hz).
 // mix: per-part level scale (1 when absent). echoSteps: dub delay time in sixteenths.
 interface Track {
@@ -191,7 +191,7 @@ const choir = (voice: number): Play => ({ note }, t) =>
   state.music!.choir.slice(voice * 4, voice * 4 + 4).forEach(o => o.frequency.setTargetAtTime(hz(note), t, 2.5));
 const TARGET_KICK = 36;
 // One entry per MIDI track name.
-const PARTS: Record<string, Play> = {
+const PARTS: Record<Part, Play> = {
   hats: drum('hats', 'hat'), open: drum('open', 'openHat'), clap: drum('clap', 'clap'), snare: drum('snare', 'snare'),
   crash: drum('crash', 'crash'), ride: drum('ride', 'ride'), clang: drum('clang', 'clang'),
   stab: chord('stab', () => track().stab, () => .6 + .4 * state.hits / HITS_PER_LEVEL), m1: chord('m1', () => 'm1Piano'), braam: chord('braam', () => 'braam'),
@@ -226,14 +226,17 @@ const PARTS: Record<string, Play> = {
     cutoff.cancelScheduledValues(t); cutoff.setTargetAtTime(300 + 300 * velocity, t, .005); cutoff.setTargetAtTime(220, t + .01, .15);
   },
 };
-interface Loaded { score: Score; acid: Settings; kick?: AudioBuffer }
+interface Loaded { score: Score; acid: Settings; kick: AudioBuffer }
 let loaded: Loaded[];
 export const tracksReady = Promise.all(TRACKS.map(async ({ name, kick }): Promise<Loaded> => {
   const file = `tracks/${name.toLowerCase()}`;
-  const [score, acid, faust] = await Promise.all([loadScore(`${file}.mid`, PARTS), loadSettings(`${file}.acid.json`), kick ? undefined : loadSettings(`${file}.kick.json`).then(faustKick)]);
-  return { score, acid, kick: faust };
+  const [score, acid, sample] = await Promise.all([
+    loadScore(`${file}.mid`), loadSettings(`${file}.acid.json`),
+    kick ? bankReady.then(() => bank[kick]) : loadSettings(`${file}.kick.json`).then(faustKick),
+  ]);
+  return { score, acid, kick: sample };
 })).then(tracks => { loaded = tracks; bpm = tracks[0].score.bpm; });
-const kickSample = () => loaded[state.level].kick ?? bank[track().kick!];
+const kickSample = () => loaded[state.level].kick;
 
 // Lookahead scheduler: steps are sixteenth notes, queued a little ahead so timer jitter never reaches the beat.
 export let nextStep = 0, playing = 0, bpm = 0;
