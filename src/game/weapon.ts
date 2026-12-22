@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { sprite } from '../render/textures';
+import { type Draw, bumpMaps, sprite } from '../render/textures';
 import { GRAVITY, cycle, emit, softDot } from '../render/particles';
 import { cam, scene } from '../render/renderer';
 import { state } from '../state';
@@ -62,7 +62,14 @@ Promise.all(PARTS.deck.map(kind => photo('metal_plate_02', kind))).then(maps => 
 export const spentMat = new THREE.MeshStandardMaterial({ envMap, color: 0x3a3d44, metalness: .8, roughness: .4, emissive: 0xff5a1f, emissiveIntensity: .5 });
 const cellGeo = new THREE.CylinderGeometry(.018, .018, .09, 12).rotateX(Math.PI / 2);
 export const copperMat = new THREE.MeshStandardMaterial({ envMap, color: 0x9a4f2c, metalness: .85, roughness: .42, normalMap: armor.normal, normalScale: new THREE.Vector2(.25, .25) }), weaponMetals = [gunMat, darkMat, copperMat];
-const gloveMat = new THREE.MeshStandardMaterial({ color: 0x5c3424, roughness: .85 }), furMat = new THREE.MeshStandardMaterial({ color: 0xf08a34, roughness: 1 }), sleeveMat = new THREE.MeshStandardMaterial({ color: 0xc89058, roughness: 1 });
+// The hand: creased leather, woven cloth, short fur.
+const grained = (color: number, draw: Draw, relief: number) => { const { relief: map, normal: normalMap } = bumpMaps(256, relief, draw); return new THREE.MeshStandardMaterial({ color, roughness: 1, map, normalMap }); };
+const strokes = (count: number, tall: number, wide: number, lean: number): Draw => ctx => {
+  ctx.fillStyle = '#c0c0c0'; ctx.fillRect(0, 0, 256, 256); ctx.lineCap = 'round';
+  for (let i = 0; i < count; i++) { const x = Math.random() * 256, y = Math.random() * 256, l = randFloat(90, 255); ctx.strokeStyle = `rgba(${l},${l},${l},.5)`; ctx.lineWidth = wide; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + randFloat(-lean, lean), y + tall * randFloat(.5, 1)); ctx.stroke(); }
+};
+const weave: Draw = ctx => { for (let y = 0; y < 256; y += 8) for (let x = 0; x < 256; x += 8) { const l = ((x + y) / 8 % 2 ? 205 : 160) + randFloat(-28, 28); ctx.fillStyle = `rgb(${l},${l},${l})`; ctx.fillRect(x, y, 8, 8); } };
+const gloveMat = grained(0x7c4a34, strokes(420, 26, 3, 26), .7), furMat = grained(0xa8602c, strokes(2400, 22, 2, 5), .9), sleeveMat = grained(0xb08458, weave, .8);
 // Onpa's blaster in his gloved hand, pointing down -z with the grip at the origin: a steel breech, a glowing glass chamber,
 // a copper barrel ending in a ring of light, and an energy cell under it.
 export function makeWeapon() {

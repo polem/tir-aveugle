@@ -8,11 +8,11 @@ import { cam, lean, maxRatio, renderer, scene } from './renderer';
 import { viewScene } from '../game/weapon';
 import { time } from './scenery';
 
-// Dynamic resolution: the pixel ratio drops while frames run late and climbs back once they are comfortably on time.
+// Dynamic resolution: the pixel ratio drops while frames run late and climbs back once they are comfortably on time. A lone hitch, such as a shader linking, is no reason to.
 export let pixelRatio = maxRatio, slowFor = 0, fastFor = 0, film: EffectComposer | undefined;
 export function pace(dt: number) {
   if (renderer.xr.isPresenting) return;
-  slowFor = dt > 1 / 45 ? slowFor + dt : 0; fastFor = dt < 1 / 58 ? fastFor + dt : 0;
+  slowFor = dt > 1 / 45 ? slowFor + Math.min(dt, .1) : 0; fastFor = dt < 1 / 58 ? fastFor + dt : 0;
   const next = slowFor > .5 ? Math.max(pixelRatio - .25, .75) : fastFor > 4 ? Math.min(pixelRatio + .25, maxRatio) : pixelRatio;
   if (next !== pixelRatio) { pixelRatio = next; slowFor = fastFor = 0; renderer.setPixelRatio(pixelRatio); film?.setPixelRatio(pixelRatio); }
 }
@@ -29,8 +29,8 @@ export const weaponPass = new RenderPass(viewScene, cam), grade = new ShaderPass
     #include <tonemapping_pars_fragment>
     void main() {
       vec2 off = vUv - .5; float edge = dot(off, off);
-      vec3 color = vec3(texture2D(tDiffuse, vUv - off * edge * .012).r, texture2D(tDiffuse, vUv).g, texture2D(tDiffuse, vUv + off * edge * .012).b);
-      color = sRGBTransferOETF(vec4(ACESFilmicToneMapping(color), 1.)).rgb * (1. - smoothstep(.12, .7, edge) * .55);
+      vec3 color = vec3(texture2D(tDiffuse, vUv - off * edge * .004).r, texture2D(tDiffuse, vUv).g, texture2D(tDiffuse, vUv + off * edge * .004).b);
+      color = sRGBTransferOETF(vec4(ACESFilmicToneMapping(color), 1.)).rgb * (1. - smoothstep(.12, .7, edge) * .42);
       color += (fract(sin(dot(vUv * 1e3 + fract(time * 7.), vec2(12.9898, 78.233))) * 43758.5453) - .5) * .035;
       gl_FragColor = vec4(color, 1.);
     }`,

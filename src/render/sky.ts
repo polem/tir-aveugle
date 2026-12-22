@@ -3,7 +3,6 @@ import { canvasTexture } from './textures';
 import { time } from './scenery';
 import { PHOTOS } from './surfaces';
 import { state } from '../state';
-import { paintPlanet } from './celestial';
 import { scene } from './renderer';
 import { backdrop } from './land';
 import type { SkyKind, World } from '../config/worlds';
@@ -20,7 +19,6 @@ sky.material.onBeforeCompile = shader => {
     diffuseColor.rgb = mix(diffuseColor.rgb, cloudColor, veil * cloudCover);`);
 };
 const skyMask = (kind: SkyKind) => skies[kind] ??= new THREE.TextureLoader().loadAsync(`${PHOTOS}sky/${SKIES[kind]}_mask.jpg`).then(map => { map.wrapS = THREE.RepeatWrapping; return map; });
-skyMask('overcast').then(map => { state.eddies = map.image; if (state.world?.body) paintPlanet(state.world.body); }, () => {});
 export function paintClouds([kind, color, cover, turn]: World['clouds']) {
   cloud.cover.value = 0; cloud.color.value.set(color); cloud.turn.value = turn; cloud.mirror.value = state.world.land === false ? 1 : 0;
   skyMask(kind).then(map => { if (state.world.clouds[0] !== kind) return; cloud.map.value = map; cloud.cover.value = cover; }, () => {});

@@ -11,7 +11,8 @@ import { makeWeapon, view } from '../game/weapon';
 import { shoot } from '../game/shoot';
 import { gyroOn } from './gyro';
 import { studioKey } from '../studio';
-import { firstLevel, results, startGame, switchLevel } from '../game/game';
+import { switchLevel } from '../game/game';
+import { makeRay, menuOpen, press } from '../xr/menu';
 
 // Sonar: a ping leaves the player (eyes closed, at most once a second); the target answers with an echo delayed by its
 // distance (sound slowed fourfold so the delay is audible) and spatialised from where it is.
@@ -31,11 +32,12 @@ export function showEnergy(hidden: boolean, percent: number, low: boolean) {
 export let eyesKey = false;
 export const hands = [0, 1].map(i => {
   const c = renderer.xr.getController(i); scene.add(c);
-  c.userData.weapon = makeWeapon(); c.userData.weapon.group.scale.setScalar(.6); c.add(c.userData.weapon.group);
-  c.addEventListener('selectstart', () => { if (!state.finished) shoot(c); else if (state.bannerTime <= 0 && results.length) startGame(firstLevel); });
+  c.userData.weapon = makeWeapon(); c.userData.weapon.group.scale.setScalar(.6); c.add(c.userData.weapon.group, c.userData.ray = makeRay());
+  c.addEventListener('connected', e => c.userData.source = e.data);
+  c.addEventListener('selectstart', () => { if (menuOpen()) press(c); else shoot(c); });
   c.addEventListener('squeezestart', () => c.userData.squeeze = true);
   c.addEventListener('squeezeend', () => c.userData.squeeze = false);
-  c.addEventListener('disconnected', () => c.userData.squeeze = false);
+  c.addEventListener('disconnected', () => { c.userData.squeeze = false; c.userData.source = undefined; });
   return c;
 });
 export const weapons = [view, ...hands.map(c => c.userData.weapon)];

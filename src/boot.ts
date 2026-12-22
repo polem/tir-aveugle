@@ -28,6 +28,8 @@ import './game/effects';
 import './game/shoot';
 import './input/gyro';
 import './input/controls';
+import './xr/recenter';
+import './xr/menu';
 import './render/post';
 import './loop';
 import './studio';

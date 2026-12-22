@@ -1,6 +1,8 @@
 import { $ } from './util';
+import { ac } from './audio/engine';
+import { startAudio } from './audio/start';
 import { state } from './state';
-import { firstLevel, refresh, renderMenu, setWorld, startGame, switchLevel, toMenu } from './game/game';
+import { firstLevel, pause, refresh, setDifficulty, setWorld, startGame, switchLevel, toMenu } from './game/game';
 import { grabMouse } from './input/controls';
 import { cam, coarse, renderer } from './render/renderer';
 import { setQuality } from './render/land';
@@ -14,11 +16,11 @@ import type { DifficultyKey } from './config/difficulty';
 let xrSupported = false;
 // Android Chrome reports immersive-vr too, which would throw a phone into Cardboard instead of touch play.
 const phone = /Mobi|Android|iPhone|iPad/.test(navigator.userAgent) && !/OculusBrowser|Quest/.test(navigator.userAgent);
-navigator.xr?.isSessionSupported('immersive-vr').then(s => xrSupported = s);
+navigator.xr?.isSessionSupported('immersive-vr').then(s => { xrSupported = s && !phone; document.body.classList.toggle('xr', xrSupported); });
 $('difficulty').onclick = e => {
   const b = (e.target as Element).closest<HTMLButtonElement>('button');
   if (!b) return;
-  state.difficulty = b.dataset.difficulty as DifficultyKey; localStorage.setItem('tir-aveugle.difficulty', state.difficulty); renderMenu();
+  setDifficulty(b.dataset.difficulty as DifficultyKey);
 };
 $('levels').onclick = e => {
   const b = (e.target as Element).closest<HTMLButtonElement>('button');
@@ -27,16 +29,36 @@ $('levels').onclick = e => {
   if (introSeen()) launch(level); else playIntro('Jouer', () => launch(level));
 };
 $('introOpen').onclick = () => playIntro('Menu', toMenu);
+$('vrOpen').onclick = () => introSeen() ? enterVr() : playIntro('Entrer en VR', enterVr);
 function launch(level: number) {
-  startGame(level);
-  grabMouse();
-  if (xrSupported && !phone) navigator.xr!.requestSession('immersive-vr', { optionalFeatures: ['local-floor'] }).then(s => renderer.xr.setSession(s)).catch(() => {});
+  if (xrSupported) { enterVr(level); return; }
+  startGame(level); grabMouse();
+}
+// The level starts once the headset shows it, so its clock and its banner do not run during the transition. Without one, the board in the headset offers the choice.
+async function enterVr(level?: number) {
+  startAudio(); toMenu(); $('pick').textContent = 'Choisis ton épreuve';
+  try {
+    await renderer.xr.setSession(await navigator.xr!.requestSession('immersive-vr', { optionalFeatures: ['local-floor'] }));
+  } catch (error) {
+    console.error(error);
+    // A PC can announce VR with no headset plugged in: the level is still played on the screen.
+    if (level === undefined) $('pick').textContent = 'Le casque n’a pas pu démarrer la VR. Réessaie.'; else { startGame(level); grabMouse(); }
+    return;
+  }
+  if (level !== undefined) startGame(level);
 }
 $('prev').onclick = $('next').onclick = e => { (e.target as HTMLElement).blur(); switchLevel((e.target as HTMLElement).id === 'prev' ? -1 : 1); grabMouse(); };
 $('again').onclick = () => { startGame(firstLevel); grabMouse(); };
 $('back').onclick = $('quit').onclick = toMenu;
 
-renderer.xr.addEventListener('sessionstart', () => { setQuality(true); renderer.xr.getSession()!.updateTargetFrameRate?.(72)?.catch(() => {}); refresh(); });
+renderer.xr.addEventListener('sessionstart', () => { 
+  const session = renderer.xr.getSession()!;
+  setQuality(true); session.updateTargetFrameRate?.(72)?.catch(() => {}); refresh();
+  // Headset taken off, or the Quest's own menu on top: the level waits behind the pause board.
+  session.addEventListener('visibilitychange', () => {
+    if (session.visibilityState !== 'visible') { pause(); ac.suspend(); } else if (!state.paused) ac.resume();
+  });
+});
 renderer.xr.addEventListener('sessionend', () => { setQuality(coarse); cam.position.set(0, 1.6, 0); cam.rotation.set(0, 0, 0); toMenu(); });
 
 $('dots').innerHTML = '<i></i>'.repeat(HITS_PER_LEVEL);

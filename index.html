@@ -6,6 +6,8 @@
 <title>Onpa Blaster</title>
 <link rel="icon" type="image/png" href="./public/icon.png">
 <meta name="theme-color" content="#0d0e12">
+<link rel="manifest" href="./public/manifest.webmanifest">
+<link rel="apple-touch-icon" href="./public/apple-touch-icon.png">
 <link rel="preload" as="fetch" crossorigin href="models/props.glb">
 <!-- Surface textures: photo scans from Poly Haven (https://polyhaven.com), licensed CC0 1.0, hosted in textures/:
      cliff_side, damaged_concrete_floor, damp_sand, dark_rock_02, gravelly_sand, metal_plate_02, snow_02.
@@ -22,12 +24,13 @@
 <p class="phones"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="2.5" y="14" width="4.5" height="7" rx="1.5"/><rect x="17" y="14" width="4.5" height="7" rx="1.5"/></svg>Mets un casque audio : sans lui, impossible de situer le son.</p>
 <dl>
 <dt class="desk">Ordinateur</dt><dd class="desk">souris pour viser, clic pour tirer, Espace maintenu pour fermer les yeux</dd>
-<dt class="desk">Quest</dt><dd class="desk">gâchette pour tirer, bouton de prise maintenu pour fermer les yeux</dd>
+<dt class="desk">Quest</dt><dd class="desk">gâchette pour tirer, bouton de prise maintenu pour fermer les yeux, B ou Y pour la pause</dd>
 <dt>Mobile</dt><dd>tourne-toi avec le téléphone (ou glisse) pour viser, touche pour tirer, bouton pour fermer ou rouvrir les yeux</dd>
 </dl>
 </div>
 <div>
 <h2 id="pick">Préparation des sons…</h2>
+<button id="vrOpen">Jouer en VR</button>
 <div id="difficulty"></div>
 <ol id="levels"></ol>
 <button id="studioOpen">Studio : mixer les morceaux du jeu</button>

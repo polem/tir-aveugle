@@ -13,12 +13,13 @@ import { DEG2RAD } from '../util';
 import { kickTimes, mood } from '../audio/music';
 import { deflect, explode } from './effects';
 import { height } from '../render/terrain';
+import { pulse } from '../xr/haptics';
 
 export function shoot(obj: THREE.Object3D) {
   if (!ac || !bank.ambience) return;
   if (state.finished || state.hits === HITS_PER_LEVEL) return;
   obj.getWorldPosition(origin); obj.getWorldQuaternion(q); dir.set(0, 0, -1).applyQuaternion(q);
-  state.shots++; sfx.shot();
+  state.shots++; sfx.shot(); pulse(obj, .7, 50);
   const weapon = obj.userData.weapon, muzzle = weapon.muzzle.getWorldPosition(new THREE.Vector3());
   weapon.age = state.flashAge = 0; weapon.ejected = false; flashLight.position.copy(muzzle);
   emit(muzzle, { color: 0xffe2b0, size: .5, life: .07, additive: true });
@@ -38,12 +39,12 @@ export function shoot(obj: THREE.Object3D) {
   if (hit) {
     const cube = cubes[state.target], count = ++state.hits, orientation = cube.getWorldQuaternion(new THREE.Quaternion());
     const streak = state.combo;
-    launch(muzzle, pos, () => { explode(pos, orientation, points, streak); cube.userData.gone = 0; sfx.hit(pos, count, streak); if (count === HITS_PER_LEVEL) finishLevel(); });
+    launch(muzzle, pos, () => { explode(pos, orientation, points, streak); pulse(obj, 1, 120); cube.userData.gone = 0; sfx.hit(pos, count, streak); if (count === HITS_PER_LEVEL) finishLevel(); });
   } else {
     const blocker = cubes[best], center = blocker.getWorldPosition(new THREE.Vector3());
     if (best !== state.target && blocker.visible && bestAngle < Math.atan2(.55, center.distanceTo(origin))) {
       const incoming = center.clone().sub(muzzle).normalize(), point = center.addScaledVector(incoming, -.64);
-      launch(muzzle, point, () => deflect(blocker, point, incoming));
+      launch(muzzle, point, () => { deflect(blocker, point, incoming); pulse(obj, .3, 90); });
     } else {
       const reach = -origin.y / dir.y, ground = dir.y < -.02 && reach < 40 ? origin.clone().addScaledVector(dir, reach) : null;
       if (ground) ground.y = height(ground.x, ground.z);

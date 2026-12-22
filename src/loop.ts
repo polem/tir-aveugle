@@ -10,7 +10,10 @@ import { eyesButton, eyesKey, hands, ping, showEnergy, weapons } from './input/c
 import { settings } from './config/difficulty';
 import { HITS_PER_LEVEL, LEVELS } from './config/levels';
 import { carousel, cubes, targetPosition, underglow } from './render/drones';
-import { decoy, levelStart, switchLevel, tick } from './game/game';
+import { decoy, levelStart, pause, resume, tick } from './game/game';
+import { placeMenu, updateMenu } from './xr/menu';
+import { recenter } from './xr/recenter';
+import { pulse } from './xr/haptics';
 import { banner, clockFace, ear, guide, panel, veil } from './render/overlays';
 import { forward, head, lastLook, matrix, q, tint, toTarget, up, w } from './render/scratch';
 import { type Bit, VIEW_LIGHTS, animateWeapon, casings, flashLight, holder, scorches, slugs, tumble, view, viewFlash, viewScene, weaponMetals } from './game/weapon';
@@ -22,12 +25,13 @@ import { studioMaster } from './audio/mixer';
 
 let last = 0;
 let frame = 0;
-renderer.setAnimationLoop(ms => {
+renderer.setAnimationLoop((ms, xrFrame?: XRFrame) => {
   // Clamped both ways: a timestamp going backwards would otherwise push NaN into the audio params and stop the loop.
   let dt = Math.min(Math.max((ms - last) / 1000, 0), .05); last = ms;
   if (!state.intro) pace(dt);
   // Hit stop: the world nearly freezes for a beat on impact.
   if (state.hitStop > 0) { state.hitStop -= dt; dt *= .05; }
+  if (state.paused) dt = 0;
   state.popupAge += dt; popup.visible = state.popupAge < 1.2; popup.material.opacity = 1 - smooth(state.popupAge, .7, 1.2); popup.position.y += dt * .6;
   // The sun never moves and the drones move slowly: the shadow map only needs every other frame, and none behind the veil.
   renderer.shadowMap.needsUpdate = backdrop.visible && ++frame % 2 === 0;
@@ -36,25 +40,26 @@ renderer.setAnimationLoop(ms => {
   const span = settings().listen;
   state.energy = wantClosed && !state.exhausted ? Math.max(state.energy - dt / span, 0) : Math.min(state.energy + dt / 5, 1);
   if (state.energy === 0) { state.exhausted = true; state.eyesLatched = false; } else if (state.exhausted && state.energy > .25) state.exhausted = false;
-  const closed = wantClosed && !state.exhausted;
+  const closed = wantClosed && !state.exhausted && !state.paused;
   showEnergy(span === Infinity || state.finished, Math.round(state.energy * 100), state.exhausted);
   // Drift: while listened to, the target slides up to 20 degrees either way along its ring, between its neighbours.
   if (closed && LEVELS[state.level].drift && cubes[state.target]) { state.listened += dt; const u = cubes[state.target].userData; u.home.copy(u.base).applyAxisAngle(THREE.Object3D.DEFAULT_UP, .35 * Math.sin(state.listened * .8)); }
-  if (closed !== state.eyesWereClosed) { document.body.classList.toggle('listening', closed); eyesButton.textContent = closed ? 'Rouvrir les yeux' : 'Fermer les yeux'; navigator.vibrate?.(8); }
+  if (closed !== state.eyesWereClosed) { document.body.classList.toggle('listening', closed); eyesButton.textContent = closed ? 'Rouvrir les yeux' : 'Fermer les yeux'; navigator.vibrate?.(8); hands.forEach(hand => pulse(hand, .25, 20)); }
   state.eyesWereClosed = closed;
-  let flick = 0;
-  let pinged = false;
-  for (const source of renderer.xr.getSession()?.inputSources ?? []) { const x = source.gamepad?.axes[2] ?? 0; if (Math.abs(x) > .7) flick = Math.sign(x); pinged ||= !!source.gamepad?.buttons[4]?.pressed; }
+  let pinged = false, pausing = false;
+  for (const source of renderer.xr.getSession()?.inputSources ?? []) { pinged ||= !!source.gamepad?.buttons[4]?.pressed; pausing ||= !!source.gamepad?.buttons[5]?.pressed; }
   if (pinged && !state.pingHeld) ping();
   state.pingHeld = pinged;
-  if (flick && !state.stickHeld) switchLevel(flick);
-  state.stickHeld = !!flick;
+  if (pausing && !state.pauseHeld) { if (state.paused) resume(); else pause(); }
+  state.pauseHeld = pausing;
   state.veilAmount = closed ? Math.min(state.veilAmount + dt * 6, 1) : Math.max(state.veilAmount - dt * 2, 0); veil.material.opacity = state.veilAmount; veil.visible = ear.visible = guide.visible = state.veilAmount > 0; guide.children.forEach(layer => (layer as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>).material.opacity = state.veilAmount * .55);
   // Behind the opaque veil the world is not drawn at all; the shadow map is refreshed on the frame it returns.
   if (state.veilAmount < 1 && !backdrop.visible) renderer.shadowMap.needsUpdate = true;
   backdrop.visible = state.veilAmount < 1;
   cam.getWorldPosition(head); veil.position.copy(head); cam.getWorldQuaternion(q);
-  state.bannerTime = Math.max(state.bannerTime - dt, 0); banner.visible = state.bannerTime > 0; banner.material.opacity = Math.min(state.bannerTime, 1);
+  updateMenu(hands);
+  if (recenter(xrFrame)) placeMenu(w.set(0, 1.6, 0), 0);
+  state.bannerTime = Math.max(state.bannerTime - dt, 0); banner.visible = state.bannerTime > 0 && !state.paused; banner.material.opacity = Math.min(state.bannerTime, 1);
   banner.position.set(0, .35, -2).applyQuaternion(q).add(head);
   ear.position.set(0, 0, -2).applyQuaternion(q).add(head); ear.material.opacity = state.veilAmount * .8; ear.scale.setScalar(.34 + Math.sin(ms / 240) * .03);
   shield.visible = (shieldMat.uniforms.age.value += dt) < 1;
@@ -79,7 +84,7 @@ renderer.setAnimationLoop(ms => {
   });
   lightTotems(dt);
   underglow.count = cubes.length; underglow.instanceMatrix.needsUpdate = underglow.instanceColor!.needsUpdate = true;
-  panel.visible = renderer.xr.isPresenting; clockFace.visible = panel.visible && !state.finished;
+  panel.visible = clockFace.visible = renderer.xr.isPresenting && !state.finished && !state.paused && !banner.visible;
   const dim = 1 - state.veilAmount;
   state.flashAge += dt; flashLight.intensity = 25 * Math.max(1 - state.flashAge / .08, 0);
   viewFlash.intensity = flashLight.intensity * .1;
@@ -109,7 +114,7 @@ renderer.setAnimationLoop(ms => {
   scorches.forEach(mark => { mark.material.opacity = Math.max(mark.material.opacity - dt / 8, 0); mark.visible = mark.material.opacity > 0; });
   const spin = state.finished ? .05 : LEVELS[state.level].spin;
   if (spin) carousel.rotation.y += dt * spin;
-  if (!state.finished && state.hits < HITS_PER_LEVEL) { const s = Math.floor((performance.now() - levelStart) / 1000); if (s !== state.seconds) { state.seconds = s; tick(); } }
+  if (!state.finished && !state.paused && state.hits < HITS_PER_LEVEL) { const s = Math.floor((performance.now() - levelStart) / 1000); if (s !== state.seconds) { state.seconds = s; tick(); } }
   if (ac) {
     // Closing the eyes pulls the beat out of the mix: it leaves the middle of the head and glides to the target.
     // On reopening it glides back rather than jumping: a sudden HRTF position change clicks.

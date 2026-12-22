@@ -5,7 +5,6 @@ import type { Music } from './audio/music';
 // Game state shared across modules: written by one, read by others.
 export const state = {
   difficulty: (localStorage.getItem('tir-aveugle.difficulty') ?? 'normal') as DifficultyKey,
-  eddies: undefined as HTMLImageElement | undefined,
   // Set by setWorld before anything reads it.
   world: undefined as unknown as World,
   bannerTime: 0,
@@ -39,7 +38,8 @@ export const state = {
   eyesWereClosed: false,
   veilAmount: 0,
   focus: 0,
-  stickHeld: false,
+  paused: false,
+  pauseHeld: false,
   intro: false,
   studio: false,
   studioPaused: false,

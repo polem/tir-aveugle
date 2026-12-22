@@ -16,6 +16,8 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;touch-
 #studioOpen,#introOpen{display:none;width:100%;margin-top:1em;padding:.6em .8em;border:1px solid var(--rule);border-radius:4px;text-align:left}
 #studioOpen:hover,#studioOpen:focus-visible,#introOpen:hover,#introOpen:focus-visible{border-color:var(--amber);color:var(--amber)}
 .ready :is(#studioOpen,#introOpen){display:block}
+#vrOpen{display:none;width:100%;margin-bottom:1em;padding:.8em;border-radius:4px;background:var(--amber);color:var(--ink);font-weight:700}
+.ready.xr #vrOpen{display:block}
 #studio{--window:#1c1c1e;--black:#000;--controls:#222225;--chip:#2a2a2e;--raised:#2c2c2e;--text:#fafafa;--muted:#a1a1aa;--soft:#d4d4d8;--label:#8b8b93;--off:#5a5a5e;--accent:#3b82f6;--hover:rgba(255,255,255,.05);--glass:rgba(255,255,255,.1);--cap:rgba(172,172,178,.72);--green:#22c55e;--yellow:#eab308;--red:#ef4444;
   --h:176px;--seg:8px;top:auto;flex-direction:column;max-height:100%;overflow-y:auto;background:var(--window);color:var(--text);font:13px/1.2 Geist,system-ui,sans-serif;font-feature-settings:"tnum" 1;border-top:2px solid var(--black);padding-bottom:env(safe-area-inset-bottom)}
 #studio :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
